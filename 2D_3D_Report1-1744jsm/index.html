@@ -20,6 +20,21 @@
 
     <!-- 외부 스타일시트 및 서드파티 라이브러리 CDN -->
     <link rel="stylesheet" href="style.css">
+    <style>
+      /* Mobile responsive adjustments */
+      @media (max-width: 768px) {
+        /* Hide desktop-only elements */
+        .desktop-only { display: none !important; }
+        /* Show mobile action bar */
+        #mobile-action-bar { display: flex !important; }
+        /* Ensure buttons have larger touch targets */
+        .mobile-action button, .mobile-action { min-height: 48px; min-width: 48px; font-size: 1.2rem; }
+      }
+      @media (min-width: 769px) {
+        /* Hide mobile action bar on larger screens */
+        #mobile-action-bar { display: none !important; }
+      }
+    </style>
     <!-- 2D 보조 차트 렌더링 라이브러리 (Chart.js v4) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <!-- 엑셀(.xlsx, .xls) 바이너리 파싱 지원 SheetJS 라이브러리 -->
