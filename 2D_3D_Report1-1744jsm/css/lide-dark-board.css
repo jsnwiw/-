@@ -1,0 +1,174 @@
+/* =============================================================================
+ * [lide-dark-board.css] 기존 UI 시스템 고유의 인디고/슬레이트 다크 모드 테마
+ * ------------------------------------------------------------------------- */
+html[data-theme="dark"] {
+  --db-bg: #0f172a;
+  --db-bg-panel: rgba(15, 23, 42, 0.76);
+  --db-bg-card: rgba(30, 41, 59, 0.48);
+  --db-text: #f1f5f9;
+  --db-text-muted: #94a3b8;
+  --db-primary: #818cf8;
+  --db-primary-light: #a5b4fc;
+  --db-border: rgba(99, 102, 241, 0.25);
+  --db-border-hover: rgba(99, 102, 241, 0.5);
+  --db-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] {
+  background: var(--db-bg);
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] #top-bar {
+  background: rgba(15, 23, 42, 0.88);
+  border-bottom: 1px solid var(--db-border);
+}
+
+html[data-theme="dark"] .top-bar-left h1 {
+  color: var(--db-text);
+}
+
+html[data-theme="dark"] .top-bar-right button {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid var(--db-border);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .top-bar-right button:hover {
+  background: rgba(99, 102, 241, 0.25);
+  border-color: var(--db-primary);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .topbar-style-wrap {
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+}
+
+html[data-theme="dark"] .topbar-style-label {
+  color: var(--db-primary);
+}
+
+html[data-theme="dark"] .topbar-style-select {
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .topbar-style-select option {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .upload-card {
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: var(--db-text);
+}
+
+html[data-theme="dark"] .upload-card-top {
+  color: var(--db-text);
+}
+
+html[data-theme="dark"] .upload-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px dashed rgba(99, 102, 241, 0.35);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .upload-btn:hover {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: var(--db-primary);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .menu-drawer {
+  background: var(--db-bg-panel);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  box-shadow: var(--db-shadow);
+  color: var(--db-text);
+}
+
+html[data-theme="dark"] .menu-header {
+  background: rgba(30, 41, 59, 0.85);
+  border-bottom: 1px solid var(--db-border);
+}
+
+html[data-theme="dark"] .menu-header-left h3 {
+  color: var(--db-text);
+}
+
+html[data-theme="dark"] .menu-nav-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid var(--db-border);
+  color: var(--db-primary);
+}
+
+html[data-theme="dark"] .accordion-item {
+  background: var(--db-bg-card);
+  border: 1px solid rgba(99, 102, 241, 0.18);
+}
+
+html[data-theme="dark"] .accordion-item.active {
+  background: rgba(30, 41, 59, 0.65);
+  border-color: var(--db-border-hover);
+}
+
+html[data-theme="dark"] .accordion-header {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .accordion-body {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] #chart-panel {
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  box-shadow: var(--db-shadow);
+}
+
+html[data-theme="dark"] #chart-header {
+  background: rgba(30, 41, 59, 0.85);
+  border-bottom: 1px solid var(--db-border);
+}
+
+html[data-theme="dark"] #chart-header h3 {
+  color: var(--db-text);
+}
+
+html[data-theme="dark"] .tooltip-3d {
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid var(--db-border-hover);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="dark"] #tooltip-name {
+  color: var(--db-primary-light);
+}
+
+html[data-theme="dark"] #tooltip-value {
+  color: var(--db-text);
+}
+
+/* 하단 타임라인 플레이어 */
+html[data-theme="dark"] #timeline-player-bar {
+  background: var(--db-bg-panel);
+  border: 1px solid var(--db-border);
+  box-shadow: var(--db-shadow);
+  color: var(--db-text);
+}
+
+/* 폼 요소 통일 */
+html[data-theme="dark"] select,
+html[data-theme="dark"] input[type="text"],
+html[data-theme="dark"] input[type="number"],
+html[data-theme="dark"] input[type="range"] {
+  background: #1e293b;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  color: var(--db-text);
+}
+html[data-theme="dark"] select option {
+  background: #0f172a;
+  color: var(--db-text);
+}

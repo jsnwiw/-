@@ -1,0 +1,2914 @@
+/* ==============================================================================
+ * [figma-glass.css] Figma Glass Effect Playground 기반 실시간 UI 디자인 시스템
+ * ==============================================================================
+ * 피그마(Figma) 공식 Glass Effect 원형(Liquid Glass, Depth, Frost, Light) 완벽 적용:
+ * - 32px 둥근 모서리의 초정밀 리퀴드 글래스 카드
+ * - 36px 딥 서리 블러(Backdrop Filter Blur) & 림 라이트 스펙큘러 하이라이트
+ * - 외곽 은은한 바이올렛/네온 앰비언트 글로우(Ambient Glow)
+ * - '사형(설명/테이블)은 빼고 📊 2D 분석 그래프만' 집중 표출
+ * ============================================================================== */
+
+/* -----------------------------------------------------------------------------
+ * 1. 피그마 글래스 토큰 및 테마 변수
+ * ----------------------------------------------------------------------------- */
+:root {
+  --fg-blur-deep: 34px;
+  --fg-saturate: 190%;
+  --fg-contrast: 96%;
+  --fg-card-radius: 30px;
+  --fg-pill-radius: 9999px;
+  --fg-elem-radius: 14px;
+  --fg-transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 다크 모드 (피그마 공식 바이올렛/코스믹 글래스 테마) */
+html[data-theme="dark"] {
+  --fg-glass-card-bg: radial-gradient(circle at 85% 15%, rgba(168, 85, 247, 0.18), transparent 50%),
+                      linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 100%);
+  --fg-glass-panel-bg: radial-gradient(circle at 75% 10%, rgba(147, 51, 234, 0.14), transparent 45%),
+                       linear-gradient(135deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.65) 100%);
+  --fg-glass-btn-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+  --fg-glass-border: 1px solid rgba(255, 255, 255, 0.20);
+  --fg-glass-border-subtle: 1px solid rgba(255, 255, 255, 0.12);
+  --fg-glass-border-hover: 1px solid rgba(192, 132, 252, 0.55);
+  --fg-glass-shadow: 0 28px 65px -10px rgba(0, 0, 0, 0.65), 
+                     0 0 45px rgba(147, 51, 234, 0.22), 
+                     inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.45);
+  --fg-glass-shadow-hover: 0 32px 75px -8px rgba(0, 0, 0, 0.75), 
+                           0 0 55px rgba(168, 85, 247, 0.35), 
+                           inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.65);
+  --fg-glass-specular: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.4), 
+                       inset 0 -1px 1px 0 rgba(0, 0, 0, 0.35);
+  --fg-body-bg: radial-gradient(circle at 75% 20%, #231247 0%, #0d081e 65%, #080514 100%);
+}
+
+/* 라이트 모드 (맑은 프로스트 크리스탈 글래스 테마) */
+html[data-theme="light"] {
+  --fg-glass-card-bg: radial-gradient(circle at 85% 15%, rgba(147, 51, 234, 0.10), transparent 50%),
+                      linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(243, 244, 246, 0.62) 100%);
+  --fg-glass-panel-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0%, rgba(248, 250, 252, 0.68) 100%);
+  --fg-glass-btn-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0%, rgba(241, 245, 249, 0.65) 100%);
+  --fg-glass-border: 1px solid rgba(255, 255, 255, 0.85);
+  --fg-glass-border-subtle: 1px solid rgba(99, 102, 241, 0.18);
+  --fg-glass-border-hover: 1px solid rgba(124, 58, 237, 0.45);
+  --fg-glass-shadow: 0 20px 48px -8px rgba(15, 23, 42, 0.14), 
+                     0 0 35px rgba(147, 51, 234, 0.12), 
+                     inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.95);
+  --fg-glass-shadow-hover: 0 24px 56px -6px rgba(15, 23, 42, 0.18), 
+                           0 0 45px rgba(147, 51, 234, 0.20), 
+                           inset 0 1.5px 2px 0 rgba(255, 255, 255, 1);
+  --fg-glass-specular: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.9), 
+                       inset 0 -1px 1px 0 rgba(0, 0, 0, 0.05);
+  --fg-body-bg: radial-gradient(circle at 75% 20%, #f1f0fd 0%, #f8fafc 70%, #edf2f7 100%);
+}
+
+/* 글로벌 배경 적용 */
+html body {
+  background: var(--fg-body-bg) fixed !important;
+}
+
+/* -----------------------------------------------------------------------------
+ * 2. 📊 핵심 2D 분석 그래프 카드 (#chart-panel)
+ * -----------------------------------------------------------------------------
+ * 사용자의 핵심 요구사항:
+ * "📊이거 그래프만 표시해줘 사형(설명/테이블)은빼고" -> 오직 그래프만 전면 표시
+ * "비슷한 스타일로 수정해서 적용해줘" -> Figma Glass Card 원형 스타일링
+ * ----------------------------------------------------------------------------- */
+#chart-panel {
+  background: var(--fg-glass-card-bg) !important;
+  backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  -webkit-backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  border-radius: var(--fg-card-radius) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-shadow) !important;
+  padding: 18px 22px 22px 22px !important;
+  transition: var(--fg-transition);
+  overflow: hidden;
+}
+
+#chart-panel:hover {
+  box-shadow: var(--fg-glass-shadow-hover) !important;
+}
+
+/* 헤더: 미니멀 글래스 타이틀 & 컨트롤 */
+#chart-header {
+  background: transparent !important;
+  border-bottom: var(--fg-glass-border-subtle) !important;
+  padding-bottom: 12px !important;
+  margin-bottom: 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.chart-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chart-header-icon {
+  font-size: 17px;
+  filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.6));
+}
+
+#chart-title {
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.2px !important;
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-theme="light"] #chart-title {
+  background: linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 패널 컨트롤 버튼 (피그마 스타일 원형/필 버튼) */
+.panel-ctrl-btn {
+  background: var(--fg-glass-btn-bg) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  border-radius: var(--fg-pill-radius) !important;
+  width: 28px !important;
+  height: 28px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 11px !important;
+  color: #cbd5e1 !important;
+  cursor: pointer;
+  transition: var(--fg-transition) !important;
+}
+
+html[data-theme="light"] .panel-ctrl-btn {
+  color: #475569 !important;
+}
+
+.panel-ctrl-btn:hover {
+  transform: translateY(-1px) scale(1.05);
+  border: var(--fg-glass-border-hover) !important;
+  color: #c084fc !important;
+}
+
+/* 그래프 캔버스 래퍼: 오직 그래프만 넓고 시원하게 표출 */
+#chart-wrapper {
+  position: relative !important;
+  width: 100% !important;
+  min-height: 290px !important;
+  height: 330px !important;
+  max-height: 380px !important;
+  padding: 8px 4px !important;
+  display: block !important;
+}
+
+#chart-wrapper canvas {
+  max-height: 310px !important;
+  filter: drop-shadow(0 8px 24px rgba(147, 51, 234, 0.25));
+}
+
+/* 사형/테이블/설명 제외: 데이터 표는 완전히 숨김 처리 */
+#data-table-container,
+.chart-tab-group {
+  display: none !important;
+}
+
+/* 최대화 시 레이아웃 */
+#chart-panel.maximized {
+  border-radius: var(--fg-card-radius) !important;
+}
+
+#chart-panel.maximized #chart-wrapper {
+  min-height: calc(100vh - 180px) !important;
+  height: calc(100vh - 180px) !important;
+  max-height: calc(100vh - 180px) !important;
+}
+
+#chart-panel.maximized #chart-wrapper canvas {
+  max-height: calc(100vh - 200px) !important;
+}
+
+/* -----------------------------------------------------------------------------
+ * 3. 상단 글로벌 컨트롤 바 (Figma Glass Top Bar)
+ * ----------------------------------------------------------------------------- */
+#top-bar {
+  background: var(--fg-glass-panel-bg) !important;
+  backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  -webkit-backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  border-bottom: var(--fg-glass-border) !important;
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.3), var(--fg-glass-specular) !important;
+}
+
+/* 상단 우측 컨트롤 바: 매끄러운 가로 스크롤 및 피그마 글래스 스크롤바 */
+.top-bar-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  scroll-behavior: smooth !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding: 4px 6px 6px 6px !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(168, 85, 247, 0.45) transparent !important;
+}
+
+.top-bar-right::-webkit-scrollbar {
+  height: 4px !important;
+  display: block !important;
+}
+
+.top-bar-right::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-radius: 9999px !important;
+}
+
+.top-bar-right::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.45) !important;
+  border-radius: 9999px !important;
+}
+
+.top-bar-right::-webkit-scrollbar-thumb:hover {
+  background: rgba(192, 132, 252, 0.8) !important;
+}
+
+.top-bar-right button,
+.topbar-style-wrap {
+  flex-shrink: 0 !important;
+}
+
+/* 상단 바 버튼: 피그마 스타일 글래스 필/라운드 버튼 */
+.top-bar-right button {
+  background: var(--fg-glass-btn-bg) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  border-radius: var(--fg-pill-radius) !important;
+  padding: 5px 12px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  transition: var(--fg-transition) !important;
+}
+
+.top-bar-right button:hover {
+  transform: translateY(-1.5px);
+  border: var(--fg-glass-border-hover) !important;
+  box-shadow: 0 4px 16px rgba(168, 85, 247, 0.35), var(--fg-glass-specular) !important;
+  color: #c084fc !important;
+}
+
+.topbar-style-wrap {
+  background: var(--fg-glass-btn-bg) !important;
+  border: var(--fg-glass-border) !important;
+  border-radius: var(--fg-pill-radius) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  padding: 3px 10px !important;
+}
+
+.topbar-ai-report-btn {
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.35) 0%, rgba(79, 70, 229, 0.3) 100%) !important;
+  border: 1px solid rgba(192, 132, 252, 0.45) !important;
+  color: #e9d5ff !important;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.3), var(--fg-glass-specular) !important;
+}
+
+/* -----------------------------------------------------------------------------
+ * 4. 데이터 소스 업로드 패널 (Figma Glass Upload Card)
+ * ----------------------------------------------------------------------------- */
+.upload-card {
+  background: var(--fg-glass-card-bg) !important;
+  backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  -webkit-backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  border-radius: var(--fg-card-radius) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-shadow) !important;
+  transition: var(--fg-transition);
+}
+
+.upload-card:hover {
+  box-shadow: var(--fg-glass-shadow-hover) !important;
+}
+
+.upload-btn {
+  background: var(--fg-glass-btn-bg) !important;
+  border: 1.5px dashed rgba(168, 85, 247, 0.45) !important;
+  border-radius: var(--fg-elem-radius) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  transition: var(--fg-transition) !important;
+}
+
+.upload-btn:hover {
+  transform: translateY(-1.5px);
+  border-color: #a855f7 !important;
+  box-shadow: 0 6px 20px rgba(168, 85, 247, 0.35) !important;
+}
+
+.upload-ai-quick-btn {
+  border-radius: var(--fg-elem-radius) !important;
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%) !important;
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.4), var(--fg-glass-specular) !important;
+  transition: var(--fg-transition) !important;
+}
+
+.upload-ai-quick-btn:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 8px 26px rgba(147, 51, 234, 0.55), var(--fg-glass-specular) !important;
+}
+
+/* -----------------------------------------------------------------------------
+ * 5. 우측 대시보드 메뉴 드로어 (Figma Glass Drawer & Accordion)
+ * ----------------------------------------------------------------------------- */
+.menu-drawer {
+  background: var(--fg-glass-card-bg) !important;
+  backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  -webkit-backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) contrast(var(--fg-contrast)) !important;
+  border-radius: var(--fg-card-radius) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-shadow) !important;
+}
+
+.menu-header {
+  background: transparent !important;
+  border-bottom: var(--fg-glass-border-subtle) !important;
+}
+
+.accordion-item {
+  background: var(--fg-glass-btn-bg) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  border: var(--fg-glass-border-subtle) !important;
+  border-radius: var(--fg-elem-radius) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  transition: var(--fg-transition) !important;
+}
+
+.accordion-item.active {
+  border: var(--fg-glass-border-hover) !important;
+  box-shadow: 0 8px 24px rgba(168, 85, 247, 0.2), var(--fg-glass-specular) !important;
+}
+
+/* -----------------------------------------------------------------------------
+ * 6. 타임라인 독 & 툴팁 (Figma Glass Dock & Floating)
+ * ----------------------------------------------------------------------------- */
+.time-player-panel {
+  background: var(--fg-glass-card-bg) !important;
+  backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) !important;
+  -webkit-backdrop-filter: blur(var(--fg-blur-deep)) saturate(var(--fg-saturate)) !important;
+  border-radius: var(--fg-pill-radius) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-shadow) !important;
+}
+
+.time-btn {
+  background: var(--fg-glass-btn-bg) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  border-radius: var(--fg-pill-radius) !important;
+  transition: var(--fg-transition) !important;
+}
+
+.time-btn:hover {
+  border: var(--fg-glass-border-hover) !important;
+  color: #c084fc !important;
+}
+
+.tooltip-3d {
+  background: var(--fg-glass-card-bg) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  border-radius: var(--fg-elem-radius) !important;
+  border: var(--fg-glass-border) !important;
+  box-shadow: var(--fg-glass-shadow) !important;
+}
+
+/* -----------------------------------------------------------------------------
+ * 7. 폼 인풋 및 셀렉트 박스
+ * ----------------------------------------------------------------------------- */
+select, 
+input[type="text"], 
+input[type="number"] {
+  background: var(--fg-glass-btn-bg) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: var(--fg-glass-border) !important;
+  border-radius: var(--fg-elem-radius) !important;
+  box-shadow: var(--fg-glass-specular) !important;
+  transition: var(--fg-transition) !important;
+}
+
+select:focus, 
+input[type="text"]:focus, 
+input[type="number"]:focus {
+  border: var(--fg-glass-border-hover) !important;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.3) !important;
+  outline: none;
+}
+
+/* ==============================================================================
+ * 8. 라이트 모드 고대비 텍스트 가독성 최적화 (High-Contrast Light Mode Typography)
+ * ============================================================================== */
+
+/* 기본 본문 및 문서 전반 */
+html[data-theme="light"],
+html[data-theme="light"] body {
+  color: #0f172a !important;
+}
+
+/* 상단 글로벌 툴바 텍스트 및 버튼 */
+html[data-theme="light"] .top-bar-left h1 {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #status-indicator.online {
+  color: #065f46 !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(5, 150, 105, 0.4) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #status-indicator.offline {
+  color: #334155 !important;
+  background: rgba(100, 116, 139, 0.14) !important;
+  border-color: rgba(100, 116, 139, 0.3) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #status-indicator.loading {
+  color: #92400e !important;
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(217, 119, 6, 0.4) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #gpu-engine-badge {
+  color: #065f46 !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(5, 150, 105, 0.4) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #gpu-engine-text,
+html[data-theme="light"] #gpu-badge-fps {
+  color: #047857 !important;
+  font-weight: 700 !important;
+}
+
+/* 3D 스타일 선택기 셀렉터 */
+html[data-theme="light"] .topbar-style-wrap {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid rgba(99, 102, 241, 0.35) !important;
+}
+
+html[data-theme="light"] .topbar-style-label {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .topbar-style-select {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  background: transparent !important;
+}
+
+html[data-theme="light"] .topbar-style-select option {
+  color: #0f172a !important;
+  background: #ffffff !important;
+}
+
+/* 상단 툴바 버튼 그룹 */
+html[data-theme="light"] .top-bar-right button {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .top-bar-right button:hover {
+  color: #4338ca !important;
+  background: rgba(238, 242, 255, 0.95) !important;
+  border-color: #6366f1 !important;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2) !important;
+}
+
+html[data-theme="light"] .topbar-ai-report-btn {
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border: 1px solid #4338ca !important;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.35) !important;
+}
+
+html[data-theme="light"] .topbar-ai-report-btn:hover {
+  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%) !important;
+  color: #ffffff !important;
+}
+
+/* 데이터 소스 업로드 카드 */
+html[data-theme="light"] .upload-card {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .upload-card-top {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .upload-badge {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+  background: rgba(99, 102, 241, 0.12) !important;
+  border-color: rgba(99, 102, 241, 0.3) !important;
+}
+
+html[data-theme="light"] .file-name-text {
+  color: #334155 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .upload-card-toggle-btn {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .upload-btn {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1.5px dashed rgba(99, 102, 241, 0.5) !important;
+}
+
+html[data-theme="light"] .upload-btn:hover {
+  color: #4338ca !important;
+  background: rgba(238, 242, 255, 0.95) !important;
+  border-color: #4f46e5 !important;
+}
+
+html[data-theme="light"] .upload-encoding-row label {
+  color: #334155 !important;
+  font-weight: 600 !important;
+}
+
+/* 우측 사이드바 대시보드 메뉴 드로어 */
+html[data-theme="light"] .menu-drawer {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .menu-header h3 {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .menu-nav-btn {
+  color: #334155 !important;
+  font-weight: 700 !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .menu-nav-btn:hover {
+  color: #4338ca !important;
+  border-color: #6366f1 !important;
+}
+
+html[data-theme="light"] .close-menu-btn {
+  color: #475569 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .close-menu-btn:hover {
+  color: #ef4444 !important;
+}
+
+html[data-theme="light"] .accordion-item {
+  background: rgba(255, 255, 255, 0.8) !important;
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
+}
+
+html[data-theme="light"] .accordion-item.active {
+  background: #ffffff !important;
+  border-color: rgba(99, 102, 241, 0.45) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .accordion-header {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .accordion-header .header-title {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .accordion-header .chevron {
+  color: #475569 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .accordion-body {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .control-group label {
+  color: #1e293b !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .control-group strong {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .slider-label-row label {
+  color: #1e293b !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .slider-val-badge {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+  background: rgba(99, 102, 241, 0.12) !important;
+}
+
+html[data-theme="light"] .recommend-toggle-label {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .applied-notice-text {
+  color: #334155 !important;
+  line-height: 1.5 !important;
+}
+
+html[data-theme="light"] .btn-rec-action,
+html[data-theme="light"] .apply-btn {
+  color: #ffffff !important;
+  background: #4f46e5 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .btn-rec-action:hover,
+html[data-theme="light"] .apply-btn:hover {
+  background: #4338ca !important;
+}
+
+html[data-theme="light"] .small-btn {
+  color: #1e293b !important;
+  font-weight: 600 !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .small-btn:hover {
+  color: #4338ca !important;
+  border-color: #6366f1 !important;
+  background: #eef2ff !important;
+}
+
+html[data-theme="light"] #detail-card {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] #detail-name {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #detail-stats {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .stat-row {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .stat-label {
+  color: #475569 !important;
+  font-weight: 500 !important;
+}
+
+html[data-theme="light"] .stat-val {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #ai-insight-box {
+  color: #1e293b !important;
+  background: rgba(99, 102, 241, 0.08) !important;
+  border: 1px solid rgba(99, 102, 241, 0.25) !important;
+}
+
+html[data-theme="light"] #ai-recommended-report-badge {
+  color: #1e293b !important;
+  background: rgba(99, 102, 241, 0.1) !important;
+  border-color: rgba(99, 102, 241, 0.3) !important;
+}
+
+html[data-theme="light"] #ai-recommended-report-badge span,
+html[data-theme="light"] #ai-recommended-report-badge div {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] #recommended-report-type-name {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #recommended-report-type-reason {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] #analysis-result {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] #recommended-color-notice {
+  background: rgba(99, 102, 241, 0.1) !important;
+  border-color: rgba(99, 102, 241, 0.3) !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] #recommended-color-notice span,
+html[data-theme="light"] #recommended-color-notice div {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] #recommended-color-text {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #custom-color-group {
+  background: rgba(99, 102, 241, 0.08) !important;
+  border-color: rgba(99, 102, 241, 0.3) !important;
+}
+
+html[data-theme="light"] #custom-color-group label {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #modal-gpu-frame-count {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] #btn-reset-lighting {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+  border-color: rgba(99, 102, 241, 0.4) !important;
+}
+
+/* 폼 인풋 및 셀렉트 박스 */
+html[data-theme="light"] select,
+html[data-theme="light"] input[type="text"],
+html[data-theme="light"] input[type="number"] {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  background: #ffffff !important;
+  border: 1.5px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] select:focus,
+html[data-theme="light"] input[type="text"]:focus,
+html[data-theme="light"] input[type="number"]:focus {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25) !important;
+}
+
+html[data-theme="light"] select option {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] input::placeholder {
+  color: #64748b !important;
+}
+
+/* 2D 분석 그래프 카드 */
+html[data-theme="light"] #chart-title {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .panel-ctrl-btn {
+  color: #0f172a !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .panel-ctrl-btn:hover {
+  color: #4338ca !important;
+  border-color: #6366f1 !important;
+}
+
+/* 하단 타임라인 플레이어 */
+html[data-theme="light"] .time-player-panel {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .time-title {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .time-col-name {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .time-step-badge {
+  color: #334155 !important;
+  font-weight: 700 !important;
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+
+html[data-theme="light"] .time-btn {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .time-btn:hover {
+  color: #4338ca !important;
+  border-color: #6366f1 !important;
+}
+
+html[data-theme="light"] .time-speed-wrap select {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .time-close-btn {
+  color: #475569 !important;
+  font-weight: 700 !important;
+}
+
+/* 3D 라벨 및 실시간 툴팁 */
+html[data-theme="light"] .label-3d {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(99, 102, 241, 0.4) !important;
+}
+
+html[data-theme="light"] .tooltip-3d {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(99, 102, 241, 0.35) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.15) !important;
+}
+
+html[data-theme="light"] #tooltip-name {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] #tooltip-value {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+/* 모달 다이얼로그 (사용법, GPU, AI 보고서 등) */
+html[data-theme="light"] .modal-card {
+  color: #0f172a !important;
+  background: rgba(255, 255, 255, 0.97) !important;
+  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2) !important;
+}
+
+html[data-theme="light"] .modal-header h3 {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .modal-subtitle {
+  color: #334155 !important;
+  font-weight: 500 !important;
+}
+
+html[data-theme="light"] .modal-close-btn {
+  color: #334155 !important;
+  background: rgba(241, 245, 249, 0.95) !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .modal-close-btn:hover {
+  color: #ef4444 !important;
+}
+
+html[data-theme="light"] .info-label {
+  color: #334155 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .info-val {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .gpu-tech-note {
+  background: rgba(99, 102, 241, 0.08) !important;
+  border: 1px solid rgba(99, 102, 241, 0.25) !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .gpu-tech-note .note-title {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .usage-guide-steps h4 {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .usage-guide-steps p {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .usage-guide-step-number {
+  background: #4f46e5 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .usage-guide-tip {
+  background: rgba(99, 102, 241, 0.1) !important;
+  border-color: rgba(99, 102, 241, 0.25) !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .usage-guide-tip strong {
+  color: #4338ca !important;
+}
+
+html[data-theme="light"] .usage-guide-secondary {
+  color: #334155 !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .usage-guide-workflow {
+  background: rgba(241, 245, 249, 0.9) !important;
+  border-color: rgba(99, 102, 241, 0.25) !important;
+}
+
+html[data-theme="light"] .ug-flow-chip {
+  background: rgba(79, 70, 229, 0.12) !important;
+  color: #4338ca !important;
+}
+
+html[data-theme="light"] .usage-guide-tab {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .usage-guide-tab.active {
+  background: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .usage-guide-steps code,
+html[data-theme="light"] .usage-guide-steps kbd {
+  background: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #4338ca !important;
+}
+
+/* 모바일 전용 빠른 메뉴바 */
+html[data-theme="light"] #mobile-action-bar {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top: 1px solid rgba(99, 102, 241, 0.25) !important;
+}
+
+html[data-theme="light"] .mobile-action {
+  color: #334155 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .mobile-action.active {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+/* =============================================================================
+ * 12. AI 자동 분석 보고서 스튜디오 (AI Report Studio) - 라이트 모드 완전 대응
+ * ============================================================================= */
+/* 모달 백드롭: 반투명 소프트 글래스 블러 */
+html[data-theme="light"] .ai-report-modal-backdrop {
+  background: rgba(15, 23, 42, 0.45) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+}
+
+/* 모달 카드 메인 컨테이너 */
+html[data-theme="light"] .ai-report-modal-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(203, 213, 225, 0.85) !important;
+  box-shadow: 0 25px 60px rgba(15, 23, 42, 0.18), 0 0 35px rgba(99, 102, 241, 0.12) !important;
+  color: #0f172a !important;
+}
+
+/* 모달 헤더 */
+html[data-theme="light"] .ai-report-modal-header {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .ai-report-modal-header .modal-title h3 {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .ai-report-modal-header .modal-subtitle {
+  color: #475569 !important;
+  font-weight: 500 !important;
+}
+
+/* 헤더 액션 툴 버튼들 */
+html[data-theme="light"] .ai-report-header-actions .report-btn-tool {
+  background: #f8fafc !important;
+  color: #1e293b !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .ai-report-header-actions .report-btn-tool:hover {
+  background: #eef2ff !important;
+  color: #4338ca !important;
+  border-color: #818cf8 !important;
+}
+
+html[data-theme="light"] .ai-report-header-actions .report-btn-tool.active {
+  background: #e0e7ff !important;
+  color: #3730a3 !important;
+  border-color: #6366f1 !important;
+}
+
+html[data-theme="light"] .ai-report-header-actions .report-btn-primary {
+  background: linear-gradient(135deg, #2563eb, #4f46e5) !important;
+  color: #ffffff !important;
+  border: 1px solid #3b82f6 !important;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28) !important;
+}
+
+html[data-theme="light"] .ai-report-header-actions .report-btn-primary:hover {
+  background: linear-gradient(135deg, #1d4ed8, #4338ca) !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4) !important;
+}
+
+html[data-theme="light"] .ai-report-header-actions .modal-close-btn {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .ai-report-header-actions .modal-close-btn:hover {
+  background: #fee2e2 !important;
+  color: #dc2626 !important;
+  border-color: #fca5a5 !important;
+}
+
+/* 상단 컨트롤 툴바 */
+html[data-theme="light"] .ai-report-toolbar {
+  background: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .ai-control-item label {
+  color: #1e293b !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .ai-badge-pill {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .ai-badge-pill.subtle {
+  background: #e2e8f0 !important;
+  color: #475569 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .ai-toolbar-select {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1.5px solid #cbd5e1 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .ai-toolbar-select:focus {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18) !important;
+}
+
+html[data-theme="light"] .ai-toolbar-select option {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .report-btn-subtle {
+  background: #ffffff !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="light"] .report-btn-subtle:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #94a3b8 !important;
+}
+
+html[data-theme="light"] .report-btn-generate {
+  background: linear-gradient(135deg, #7c3aed, #ec4899) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(236, 72, 153, 0.4) !important;
+  box-shadow: 0 4px 14px rgba(236, 72, 153, 0.3) !important;
+}
+
+/* AI 실시간 추천 알림 바 */
+html[data-theme="light"] .ai-toolbar-recommend-row {
+  background: #eef2ff !important;
+  border: 1px solid #c7d2fe !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .ai-recommend-lead {
+  color: #4338ca !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .ai-recommend-reason-item {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .ai-recommend-reason-item strong {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+/* AI 프로그레스 바 */
+html[data-theme="light"] .ai-generation-progress {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .ai-progress-bar-track {
+  background: #e2e8f0 !important;
+}
+
+html[data-theme="light"] .ai-progress-text {
+  color: #6d28d9 !important;
+  font-weight: 700 !important;
+}
+
+/* 스크롤 뷰포트 & 백색 A4 용지 */
+html[data-theme="light"] .ai-report-scroll-viewport {
+  background: #e2e8f0 !important; /* 선명하게 대비되는 스튜디오 책상 배경 */
+}
+
+html[data-theme="light"] .ai-report-paper {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-theme="light"] .ai-report-content {
+  color: #0f172a !important;
+}
+
+/* 보고서 내부 요소 고대비 스타일링 */
+html[data-theme="light"] .report-doc-top {
+  border-bottom: 2px solid #0f172a !important;
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .report-doc-confidential {
+  color: #dc2626 !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .report-doc-header {
+  border-bottom: 2px solid #4f46e5 !important;
+}
+
+html[data-theme="light"] .report-main-title {
+  color: #0f172a !important;
+  font-weight: 900 !important;
+}
+
+html[data-theme="light"] .report-sub-title {
+  color: #475569 !important;
+  font-weight: 500 !important;
+}
+
+html[data-theme="light"] .report-doc-meta {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .report-meta-tag {
+  background: #e0e7ff !important;
+  color: #3730a3 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .report-edit-banner {
+  background: #eff6ff !important;
+  border: 1px solid #bfdbfe !important;
+  color: #1e40af !important;
+}
+
+html[data-theme="light"] .report-section-title {
+  color: #0f172a !important;
+  border-left: 4px solid #4f46e5 !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] .report-exec-box {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-left: 4px solid #3b82f6 !important;
+  color: #1e293b !important;
+}
+
+/* 통계 그리드 & KPI 카드 */
+html[data-theme="light"] .report-kpi-card {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .report-kpi-label {
+  color: #475569 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .report-kpi-val {
+  color: #4338ca !important;
+  font-weight: 800 !important;
+}
+
+/* 시각화 카드 */
+html[data-theme="light"] .report-visual-card {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .report-visual-card h5 {
+  color: #1e293b !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .report-visual-card-header {
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .report-visual-card-header h5 {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .report-visual-badge {
+  background: #e0e7ff !important;
+  color: #3730a3 !important;
+}
+
+html[data-theme="light"] .report-chart-img-wrap {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .report-visual-caption {
+  color: #64748b !important;
+}
+
+/* 심층 분석 카드 */
+html[data-theme="light"] .report-deep-card {
+  background: #faf5ff !important;
+  border: 1px solid #e9d5ff !important;
+  color: #581c87 !important;
+}
+
+html[data-theme="light"] .report-deep-card.warning {
+  background: #fffbeb !important;
+  border-color: #fde68a !important;
+  color: #92400e !important;
+}
+
+html[data-theme="light"] .report-deep-card.success {
+  background: #f0fdf4 !important;
+  border-color: #bbf7d0 !important;
+  color: #166534 !important;
+}
+
+html[data-theme="light"] .report-deep-card.info {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1e40af !important;
+}
+
+/* 전략 제언 항목 */
+html[data-theme="light"] .report-recom-item {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-left: 3px solid #10b981 !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .report-recom-content strong {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+/* 데이터 표 */
+html[data-theme="light"] .report-table {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .report-table th {
+  background: #f1f5f9 !important;
+  color: #1e293b !important;
+  font-weight: 700 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .report-table td {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .report-table tr:nth-child(even) td {
+  background: #f8fafc !important;
+}
+
+/* 결재란 테이블 */
+html[data-theme="light"] .report-approval-table th {
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .report-approval-table td {
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+/* 사이드바 AI 바로가기 배너 및 버튼 */
+html[data-theme="light"] .ai-report-shortcut-btn {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.25) !important;
+}
+
+html[data-theme="light"] .upload-ai-quick-btn {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .report-recommend-banner {
+  background: #eef2ff !important;
+  border: 1px solid #c7d2fe !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] #recommended-report-type-name {
+  color: #4338ca !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="light"] #recommended-report-type-reason {
+  color: #475569 !important;
+}
+
+/* API 설정 모달 */
+html[data-theme="light"] .ai-api-modal-card {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2) !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .api-modal-desc {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .api-input-group label {
+  color: #1e293b !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .api-input-group input {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1.5px solid #cbd5e1 !important;
+}
+
+html[data-theme="light"] .api-input-group input:focus {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18) !important;
+}
+
+html[data-theme="light"] .api-btn-clear {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border: 1px solid #fecaca !important;
+}
+
+html[data-theme="light"] .api-btn-clear:hover {
+  background: #fee2e2 !important;
+}
+
+html[data-theme="light"] .api-btn-save {
+  background: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+/* =============================================================================
+ * 13. 피그마 코스믹 글래스 다크 모드 (Figma Cosmic Glass Dark Mode) 전면 스타일링
+ * ============================================================================= */
+
+/* 기본 본문 및 문서 전반 */
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  color: #f1f5f9 !important;
+  background: radial-gradient(circle at 75% 20%, #231247 0%, #0d081e 65%, #080514 100%) fixed !important;
+}
+
+/* 상단 글로벌 툴바 텍스트 및 버튼 */
+html[data-theme="dark"] #top-bar {
+  background: radial-gradient(circle at 75% 10%, rgba(147, 51, 234, 0.14), transparent 45%),
+              linear-gradient(135deg, rgba(30, 20, 56, 0.78) 0%, rgba(13, 8, 30, 0.75) 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.6), inset 0 1px 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+
+html[data-theme="dark"] .top-bar-left h1 {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="dark"] #status-indicator.online {
+  color: #34d399 !important;
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] #status-indicator.offline {
+  color: #94a3b8 !important;
+  background: rgba(148, 163, 184, 0.15) !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] #status-indicator.loading {
+  color: #fbbf24 !important;
+  background: rgba(245, 158, 11, 0.2) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] #gpu-engine-badge {
+  color: #34d399 !important;
+  background: rgba(16, 185, 129, 0.18) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.25) !important;
+}
+
+html[data-theme="dark"] #gpu-engine-text,
+html[data-theme="dark"] #gpu-badge-fps {
+  color: #34d399 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .topbar-style-wrap {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.25), inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.3) !important;
+}
+
+html[data-theme="dark"] .topbar-style-label {
+  color: #c084fc !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .topbar-style-select {
+  color: #f1f5f9 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .topbar-style-select option {
+  background: #0d081e !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .top-bar-right button {
+  color: #e2e8f0 !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.35) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .top-bar-right button:hover {
+  color: #ffffff !important;
+  background: rgba(168, 85, 247, 0.25) !important;
+  border-color: #c084fc !important;
+  box-shadow: 0 4px 16px rgba(168, 85, 247, 0.4), inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.5) !important;
+}
+
+html[data-theme="dark"] .topbar-ai-report-btn {
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border: 1px solid rgba(192, 132, 252, 0.5) !important;
+  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.45) !important;
+}
+
+html[data-theme="dark"] .topbar-ai-report-btn:hover {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%) !important;
+  box-shadow: 0 6px 22px rgba(124, 58, 237, 0.6) !important;
+}
+
+/* 데이터 소스 업로드 카드 */
+html[data-theme="dark"] .upload-card {
+  color: #f1f5f9 !important;
+  background: radial-gradient(circle at 85% 15%, rgba(168, 85, 247, 0.18), transparent 50%),
+              linear-gradient(135deg, rgba(30, 20, 56, 0.78) 0%, rgba(13, 8, 30, 0.75) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 28px 65px -10px rgba(0, 0, 0, 0.65), 0 0 45px rgba(147, 51, 234, 0.22) !important;
+}
+
+html[data-theme="dark"] .upload-card-top {
+  color: #f1f5f9 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .upload-badge {
+  background: rgba(168, 85, 247, 0.2) !important;
+  color: #c084fc !important;
+  border: 1px solid rgba(168, 85, 247, 0.35) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .file-name-text {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .upload-card-toggle-btn {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .upload-btn {
+  color: #e2e8f0 !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+  border: 1.5px dashed rgba(168, 85, 247, 0.45) !important;
+}
+
+html[data-theme="dark"] .upload-btn:hover {
+  background: rgba(168, 85, 247, 0.2) !important;
+  border-color: #c084fc !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .upload-encoding-row label {
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+/* 대시보드 메뉴 드로어 및 내비게이션 */
+html[data-theme="dark"] .menu-drawer {
+  background: radial-gradient(circle at 85% 15%, rgba(168, 85, 247, 0.18), transparent 50%),
+              linear-gradient(135deg, rgba(25, 16, 48, 0.88) 0%, rgba(10, 6, 24, 0.85) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 28px 65px -10px rgba(0, 0, 0, 0.75), 0 0 50px rgba(147, 51, 234, 0.25) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .menu-header h3 {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .menu-nav-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #c084fc !important;
+}
+
+html[data-theme="dark"] .menu-nav-btn:hover {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #ffffff !important;
+  border-color: #c084fc !important;
+}
+
+html[data-theme="dark"] .close-menu-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .close-menu-btn:hover {
+  color: #f87171 !important;
+  background: rgba(239, 68, 68, 0.2) !important;
+}
+
+/* 아코디언 메뉴 */
+html[data-theme="dark"] .accordion-item {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme="dark"] .accordion-item.active {
+  background: rgba(147, 51, 234, 0.18) !important;
+  border-color: rgba(168, 85, 247, 0.5) !important;
+  box-shadow: 0 8px 24px rgba(147, 51, 234, 0.25) !important;
+}
+
+html[data-theme="dark"] .accordion-header {
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .accordion-header .header-title {
+  color: #f1f5f9 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .accordion-header .chevron {
+  color: #c084fc !important;
+}
+
+html[data-theme="dark"] .accordion-body {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .control-group label {
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .control-group strong {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .slider-label-row label {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .slider-val-badge {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #e9d5ff !important;
+  border: 1px solid rgba(168, 85, 247, 0.4) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .recommend-toggle-label {
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .applied-notice-text {
+  color: #c084fc !important;
+}
+
+html[data-theme="dark"] .btn-rec-action,
+html[data-theme="dark"] .apply-btn {
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35) !important;
+}
+
+html[data-theme="dark"] .btn-rec-action:hover,
+html[data-theme="dark"] .apply-btn:hover {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%) !important;
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.5) !important;
+}
+
+html[data-theme="dark"] .small-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .small-btn:hover {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #ffffff !important;
+  border-color: #c084fc !important;
+}
+
+/* 세부 분석 카드 및 통계 */
+html[data-theme="dark"] #detail-card {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+}
+
+html[data-theme="dark"] #detail-name {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] #detail-stats {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .stat-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-theme="dark"] .stat-label {
+  color: #94a3b8 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .stat-val {
+  color: #a5b4fc !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] #ai-insight-box {
+  background: rgba(124, 58, 237, 0.18) !important;
+  border: 1px solid rgba(168, 85, 247, 0.4) !important;
+  color: #e9d5ff !important;
+}
+
+html[data-theme="dark"] #ai-recommended-report-badge {
+  background: rgba(99, 102, 241, 0.22) !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.2) !important;
+}
+
+html[data-theme="dark"] #recommended-report-type-name {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] #recommended-report-type-reason {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] #analysis-result {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] #recommended-color-notice {
+  background: rgba(168, 85, 247, 0.2) !important;
+  border: 1px solid rgba(192, 132, 252, 0.45) !important;
+  box-shadow: 0 4px 14px rgba(147, 51, 234, 0.2) !important;
+}
+
+html[data-theme="dark"] #recommended-color-text {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] #custom-color-group {
+  border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-theme="dark"] #custom-color-group label {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] #modal-gpu-frame-count {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] #btn-reset-lighting {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+/* 폼 컨트롤 (셀렉트, 텍스트, 숫자 인풋) */
+html[data-theme="dark"] select,
+html[data-theme="dark"] input[type="text"],
+html[data-theme="dark"] input[type="number"] {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #f1f5f9 !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+}
+
+html[data-theme="dark"] select:focus,
+html[data-theme="dark"] input[type="text"]:focus,
+html[data-theme="dark"] input[type="number"]:focus {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.3) !important;
+}
+
+html[data-theme="dark"] select option {
+  background: #0d081e !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] input::placeholder {
+  color: #64748b !important;
+}
+
+/* 2D 차트 헤더 타이틀 및 컨트롤 */
+html[data-theme="dark"] #chart-title {
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+html[data-theme="dark"] .panel-ctrl-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme="dark"] .panel-ctrl-btn:hover {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #ffffff !important;
+  border-color: #c084fc !important;
+}
+
+/* 타임라인 컨트롤러 바 */
+html[data-theme="dark"] .time-player-panel {
+  background: radial-gradient(circle at 85% 15%, rgba(168, 85, 247, 0.18), transparent 50%),
+              linear-gradient(135deg, rgba(25, 16, 48, 0.92) 0%, rgba(10, 6, 24, 0.9) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6) !important;
+}
+
+html[data-theme="dark"] .time-title {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .time-col-name {
+  color: #c084fc !important;
+}
+
+html[data-theme="dark"] .time-step-badge {
+  background: #7c3aed !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .time-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme="dark"] .time-btn:hover {
+  background: rgba(168, 85, 247, 0.3) !important;
+  color: #ffffff !important;
+  border-color: #c084fc !important;
+}
+
+html[data-theme="dark"] .time-speed-wrap select {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .time-close-btn {
+  color: #cbd5e1 !important;
+}
+
+/* 3D 라벨 및 실시간 툴팁 */
+html[data-theme="dark"] .label-3d {
+  color: #f1f5f9 !important;
+  font-weight: 700 !important;
+  background: rgba(13, 8, 30, 0.92) !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6) !important;
+}
+
+html[data-theme="dark"] .tooltip-3d {
+  background: rgba(13, 8, 30, 0.95) !important;
+  border: 1px solid rgba(168, 85, 247, 0.5) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7) !important;
+}
+
+html[data-theme="dark"] #tooltip-name {
+  color: #c084fc !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] #tooltip-value {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+/* 모달 다이얼로그 (사용법, GPU 모달 등) */
+html[data-theme="dark"] .modal-card {
+  color: #f1f5f9 !important;
+  background: radial-gradient(circle at 85% 15%, rgba(168, 85, 247, 0.18), transparent 50%),
+              linear-gradient(135deg, rgba(22, 14, 42, 0.96) 0%, rgba(10, 6, 24, 0.94) 100%) !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 28px 65px -10px rgba(0, 0, 0, 0.8), 0 0 45px rgba(147, 51, 234, 0.25) !important;
+}
+
+html[data-theme="dark"] .modal-header h3 {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .modal-subtitle {
+  color: #cbd5e1 !important;
+  font-weight: 500 !important;
+}
+
+html[data-theme="dark"] .modal-close-btn {
+  color: #cbd5e1 !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme="dark"] .modal-close-btn:hover {
+  color: #f87171 !important;
+  background: rgba(239, 68, 68, 0.2) !important;
+}
+
+html[data-theme="dark"] .info-label {
+  color: #94a3b8 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .info-val {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .gpu-tech-note {
+  background: rgba(99, 102, 241, 0.16) !important;
+  border: 1px solid rgba(129, 140, 248, 0.35) !important;
+  color: #e0e7ff !important;
+}
+
+html[data-theme="dark"] .gpu-tech-note .note-title {
+  color: #c084fc !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .usage-guide-steps h4 {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .usage-guide-steps p {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .usage-guide-step-number {
+  background: #7c3aed !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .usage-guide-tip {
+  background: rgba(168, 85, 247, 0.18) !important;
+  border-color: rgba(192, 132, 252, 0.35) !important;
+  color: #f3e8ff !important;
+}
+
+html[data-theme="dark"] .usage-guide-tip strong {
+  color: #c084fc !important;
+}
+
+html[data-theme="dark"] .usage-guide-secondary {
+  color: #cbd5e1 !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .usage-guide-workflow {
+  background: rgba(15, 23, 42, 0.65) !important;
+  border-color: rgba(192, 132, 252, 0.3) !important;
+}
+
+html[data-theme="dark"] .ug-flow-chip {
+  background: rgba(124, 58, 237, 0.28) !important;
+  color: #f3e8ff !important;
+}
+
+html[data-theme="dark"] .usage-guide-tab {
+  background: rgba(30, 41, 59, 0.6) !important;
+  border-color: rgba(148, 163, 184, 0.25) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .usage-guide-tab.active {
+  background: #7c3aed !important;
+  border-color: #a855f7 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .usage-guide-steps code,
+html[data-theme="dark"] .usage-guide-steps kbd {
+  background: rgba(124, 58, 237, 0.25) !important;
+  border-color: rgba(192, 132, 252, 0.4) !important;
+  color: #f3e8ff !important;
+}
+
+/* 모바일 전용 빠른 메뉴바 */
+html[data-theme="dark"] #mobile-action-bar {
+  background: rgba(13, 8, 30, 0.94) !important;
+  border-top: 1px solid rgba(168, 85, 247, 0.35) !important;
+}
+
+html[data-theme="dark"] .mobile-action {
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .mobile-action.active {
+  color: #c084fc !important;
+  font-weight: 700 !important;
+}
+
+/* AI 맞춤 분석 보고서 스튜디오 (AI Report Studio) 다크 모드 */
+html[data-theme="dark"] .ai-report-modal-backdrop {
+  background: rgba(6, 3, 14, 0.8) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+html[data-theme="dark"] .ai-report-modal-card {
+  background: #0f0a21 !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 28px 75px -10px rgba(0, 0, 0, 0.9), 0 0 50px rgba(147, 51, 234, 0.3) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .ai-report-modal-header {
+  background: #180e33 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-theme="dark"] .ai-report-modal-header .modal-title h3 {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .ai-report-modal-header .modal-subtitle {
+  color: #cbd5e1 !important;
+  font-weight: 500 !important;
+}
+
+html[data-theme="dark"] .ai-report-header-actions .report-btn-tool {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .ai-report-header-actions .report-btn-tool:hover {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #ffffff !important;
+  border-color: #c084fc !important;
+}
+
+html[data-theme="dark"] .ai-report-header-actions .report-btn-tool.active {
+  background: rgba(124, 58, 237, 0.3) !important;
+  color: #d8b4fe !important;
+  border-color: #a855f7 !important;
+}
+
+html[data-theme="dark"] .ai-report-header-actions .report-btn-primary {
+  background: linear-gradient(135deg, #2563eb, #4f46e5) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4) !important;
+}
+
+html[data-theme="dark"] .ai-report-header-actions .modal-close-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme="dark"] .ai-report-header-actions .modal-close-btn:hover {
+  background: rgba(239, 68, 68, 0.2) !important;
+  color: #f87171 !important;
+  border-color: rgba(239, 68, 68, 0.4) !important;
+}
+
+html[data-theme="dark"] .ai-report-toolbar {
+  background: #130b29 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-theme="dark"] .ai-control-item label {
+  color: #cbd5e1 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .ai-badge-pill {
+  background: linear-gradient(135deg, #7c3aed, #ec4899) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .ai-badge-pill.subtle {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+}
+
+html[data-theme="dark"] .ai-toolbar-select {
+  background: #1c113b !important;
+  color: #f1f5f9 !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.4) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .ai-toolbar-select:focus {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.3) !important;
+}
+
+html[data-theme="dark"] .ai-toolbar-select option {
+  background: #0f0a21 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .report-btn-subtle {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .report-btn-subtle:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .report-btn-generate {
+  background: linear-gradient(135deg, #7c3aed, #ec4899) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(236, 72, 153, 0.5) !important;
+  box-shadow: 0 4px 16px rgba(236, 72, 153, 0.4) !important;
+}
+
+html[data-theme="dark"] .ai-toolbar-recommend-row {
+  background: rgba(124, 58, 237, 0.18) !important;
+  border: 1px solid rgba(168, 85, 247, 0.4) !important;
+  color: #e9d5ff !important;
+}
+
+html[data-theme="dark"] .ai-recommend-lead {
+  color: #c084fc !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .ai-recommend-reason-item {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .ai-recommend-reason-item strong {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .ai-generation-progress {
+  background: #140b2b !important;
+  border: 1px solid rgba(168, 85, 247, 0.3) !important;
+}
+
+html[data-theme="dark"] .ai-progress-bar-track {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-theme="dark"] .ai-progress-text {
+  color: #d8b4fe !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .ai-report-scroll-viewport {
+  background: #080412 !important;
+}
+
+/* 사이드바 AI 바로가기 배너 및 버튼 */
+html[data-theme="dark"] .ai-report-shortcut-btn {
+  background: linear-gradient(135deg, #7c3aed, #4f46e5) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.4) !important;
+}
+
+html[data-theme="dark"] .upload-ai-quick-btn {
+  background: linear-gradient(135deg, #7c3aed, #4f46e5) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .report-recommend-banner {
+  background: rgba(99, 102, 241, 0.22) !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  color: #e0e7ff !important;
+}
+
+/* API 설정 모달 다크 모드 */
+html[data-theme="dark"] .ai-api-modal-card {
+  background: #0f0a21 !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .api-modal-desc {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .api-input-group label {
+  color: #e2e8f0 !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .api-input-group input {
+  background: #180e33 !important;
+  color: #ffffff !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.4) !important;
+}
+
+html[data-theme="dark"] .api-input-group input:focus {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.3) !important;
+}
+
+html[data-theme="dark"] .api-btn-clear {
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #f87171 !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+}
+
+html[data-theme="dark"] .api-btn-clear:hover {
+  background: rgba(239, 68, 68, 0.25) !important;
+}
+
+html[data-theme="dark"] .api-btn-save {
+  background: #7c3aed !important;
+  color: #ffffff !important;
+}
+
+/* =============================================================================
+ * 14. 라이트 & 다크 테마 완벽 통일 시스템 (Unified Light & Dark Theme System)
+ * ============================================================================= */
+
+/* 1. 저사양 최적화 2D 대시보드 카드 레이아웃 */
+.lowspec-card {
+  position: fixed;
+  top: 72px;
+  left: 20px;
+  right: 20px;
+  bottom: 20px;
+  z-index: 10;
+  border-radius: 24px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  transition: all 0.28s ease;
+}
+
+.lowspec-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+}
+
+.lowspec-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lowspec-title h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.lowspec-badge {
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.lowspec-body {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+/* 2. 라이트 테마 통일 컴포넌트 */
+html[data-theme="light"] .lowspec-card {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid rgba(99, 102, 241, 0.28) !important;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.9) !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .lowspec-header {
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .lowspec-title h3 {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .lowspec-badge {
+  background: rgba(99, 102, 241, 0.12) !important;
+  color: #4338ca !important;
+  border: 1px solid rgba(99, 102, 241, 0.3) !important;
+}
+
+html[data-theme="light"] .toast-popup {
+  background: rgba(255, 255, 255, 0.98) !important;
+  border: 1.5px solid #059669 !important;
+  color: #065f46 !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 0 16px rgba(16, 185, 129, 0.2) !important;
+}
+
+html[data-theme="light"] .drag-drop-overlay {
+  background: rgba(241, 245, 249, 0.88) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+html[data-theme="light"] .drag-drop-card {
+  background: rgba(255, 255, 255, 0.97) !important;
+  border: 2.5px dashed #4f46e5 !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18), 0 0 30px rgba(99, 102, 241, 0.15) !important;
+}
+
+html[data-theme="light"] .drag-drop-card h3 {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .drag-drop-card p {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .gpu-info-row {
+  background: rgba(241, 245, 249, 0.9) !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .gpu-info-row .info-label {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .gpu-info-row .info-val {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .fps-sparkline-container {
+  background: rgba(241, 245, 249, 0.95) !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html[data-theme="light"] .report-recommend-banner,
+html[data-theme="light"] .recommended-color-banner {
+  background: #eef2ff !important;
+  border: 1px solid #c7d2fe !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  margin: 6px 0 10px 0 !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .report-recommend-header,
+html[data-theme="light"] .recommended-color-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 3px !important;
+}
+
+html[data-theme="light"] .report-recommend-title,
+html[data-theme="light"] .recommended-color-title {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+  font-size: 11.5px !important;
+}
+
+html[data-theme="light"] .report-recommend-tag,
+html[data-theme="light"] .recommended-color-tag {
+  background: #e0e7ff !important;
+  color: #3730a3 !important;
+  font-size: 10px !important;
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .report-recommend-name,
+html[data-theme="light"] .recommended-color-name {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+  font-size: 12px !important;
+}
+
+html[data-theme="light"] .report-recommend-reason {
+  font-size: 10px !important;
+  color: #475569 !important;
+  margin-top: 2px !important;
+}
+
+html[data-theme="light"] .custom-color-panel {
+  background: rgba(241, 245, 249, 0.92) !important;
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  border: 1.5px solid rgba(99, 102, 241, 0.3) !important;
+  margin-top: 6px !important;
+}
+
+html[data-theme="light"] .custom-color-panel label {
+  color: #4338ca !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .sub-label-text {
+  font-size: 11px !important;
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .reset-lighting-btn {
+  width: 100% !important;
+  margin-top: 10px !important;
+  padding: 8px !important;
+  color: #4338ca !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(99, 102, 241, 0.35) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .reset-lighting-btn:hover {
+  background: #eef2ff !important;
+  border-color: #6366f1 !important;
+}
+
+/* 3. 다크 테마 통일 컴포넌트 */
+html[data-theme="dark"] .lowspec-card {
+  background: radial-gradient(circle at 85% 15%, rgba(168, 85, 247, 0.18), transparent 50%),
+              linear-gradient(135deg, rgba(30, 20, 56, 0.88) 0%, rgba(13, 8, 30, 0.85) 100%) !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 28px 65px -10px rgba(0, 0, 0, 0.75), 0 0 40px rgba(147, 51, 234, 0.25) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .lowspec-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-theme="dark"] .lowspec-title h3 {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .lowspec-badge {
+  background: rgba(168, 85, 247, 0.22) !important;
+  color: #c084fc !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+}
+
+html[data-theme="dark"] .toast-popup {
+  background: rgba(15, 23, 42, 0.96) !important;
+  border: 1.5px solid #10b981 !important;
+  color: #34d399 !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 20px rgba(16, 185, 129, 0.3) !important;
+}
+
+html[data-theme="dark"] .drag-drop-overlay {
+  background: rgba(8, 5, 20, 0.9) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+html[data-theme="dark"] .drag-drop-card {
+  background: rgba(25, 16, 48, 0.96) !important;
+  border: 2.5px dashed #a855f7 !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 35px rgba(168, 85, 247, 0.4) !important;
+}
+
+html[data-theme="dark"] .drag-drop-card h3 {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .drag-drop-card p {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .gpu-info-row {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-theme="dark"] .gpu-info-row .info-label {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .gpu-info-row .info-val {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .fps-sparkline-container {
+  background: rgba(13, 8, 30, 0.8) !important;
+  border: 1px solid rgba(168, 85, 247, 0.3) !important;
+}
+
+html[data-theme="dark"] .report-recommend-banner,
+html[data-theme="dark"] .recommended-color-banner {
+  background: rgba(124, 58, 237, 0.18) !important;
+  border: 1px solid rgba(168, 85, 247, 0.45) !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  margin: 6px 0 10px 0 !important;
+  color: #e9d5ff !important;
+}
+
+html[data-theme="dark"] .report-recommend-header,
+html[data-theme="dark"] .recommended-color-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 3px !important;
+}
+
+html[data-theme="dark"] .report-recommend-title,
+html[data-theme="dark"] .recommended-color-title {
+  color: #c084fc !important;
+  font-weight: 700 !important;
+  font-size: 11.5px !important;
+}
+
+html[data-theme="dark"] .report-recommend-tag,
+html[data-theme="dark"] .recommended-color-tag {
+  background: rgba(168, 85, 247, 0.3) !important;
+  color: #f3e8ff !important;
+  font-size: 10px !important;
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .report-recommend-name,
+html[data-theme="dark"] .recommended-color-name {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  font-size: 12px !important;
+}
+
+html[data-theme="dark"] .report-recommend-reason {
+  font-size: 10px !important;
+  color: #cbd5e1 !important;
+  margin-top: 2px !important;
+}
+
+html[data-theme="dark"] .custom-color-panel {
+  background: rgba(255, 255, 255, 0.05) !important;
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.35) !important;
+  margin-top: 6px !important;
+}
+
+html[data-theme="dark"] .custom-color-panel label {
+  color: #c084fc !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .sub-label-text {
+  font-size: 11px !important;
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] .reset-lighting-btn {
+  width: 100% !important;
+  margin-top: 10px !important;
+  padding: 8px !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .reset-lighting-btn:hover {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #ffffff !important;
+  border-color: #c084fc !important;
+}
+
+/* =============================================================================
+ * 15. 저사양 렉 방지 최적화 버튼 및 컨트롤 스타일링
+ * ============================================================================= */
+
+/* 상단 툴바 저사양 토글 버튼 */
+.lowspec-toggle-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  transition: all 0.24s ease !important;
+  cursor: pointer !important;
+}
+
+html[data-theme="light"] .lowspec-toggle-btn.active {
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border-color: #86efac !important;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.35) !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .lowspec-toggle-btn.active {
+  background: rgba(16, 185, 129, 0.25) !important;
+  color: #34d399 !important;
+  border-color: #34d399 !important;
+  box-shadow: 0 0 16px rgba(52, 211, 153, 0.45) !important;
+  font-weight: 800 !important;
+}
+
+/* 저사양 2D 카드 액션 버튼 */
+.lowspec-action-btn {
+  padding: 6px 14px !important;
+  border-radius: 9999px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  border: 1px solid transparent !important;
+}
+
+html[data-theme="light"] .lowspec-action-btn {
+  background: #4f46e5 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.3) !important;
+}
+
+html[data-theme="light"] .lowspec-action-btn:hover {
+  background: #4338ca !important;
+}
+
+html[data-theme="dark"] .lowspec-action-btn {
+  background: linear-gradient(135deg, #7c3aed, #4f46e5) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4) !important;
+}
+
+html[data-theme="dark"] .lowspec-action-btn:hover {
+  background: linear-gradient(135deg, #8b5cf6, #6366f1) !important;
+}
+
+/* 사이드바 성능 팁 배너 */
+.lowspec-perf-tip {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+
+html[data-theme="light"] .lowspec-perf-tip {
+  background: #ecfdf5 !important;
+  border: 1px solid #a7f3d0 !important;
+  color: #065f46 !important;
+}
+
+html[data-theme="light"] .lowspec-perf-tip strong {
+  color: #047857 !important;
+}
+
+html[data-theme="dark"] .lowspec-perf-tip {
+  background: rgba(16, 185, 129, 0.15) !important;
+  border: 1px solid rgba(52, 211, 153, 0.35) !important;
+  color: #d1fae5 !important;
+}
+
+html[data-theme="dark"] .lowspec-perf-tip strong {
+  color: #34d399 !important;
+}
+
+/* =============================================================================
+ * 16. 기능 사이드바 버튼 크기 및 터치 타깃 확대 (Enlarged Sidebar Buttons)
+ * ============================================================================= */
+
+/* 1. 상단 툴바의 사이드바 열기/닫기 메뉴 버튼 */
+.menu-toggle-btn {
+  padding: 8px 18px !important;
+  font-size: 13.5px !important;
+  min-height: 38px !important;
+  font-weight: 800 !important;
+  border-radius: var(--fg-pill-radius) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+  transition: all 0.22s var(--ui-spring) !important;
+}
+
+.menu-toggle-btn:hover {
+  transform: translateY(-1.5px) scale(1.03) !important;
+}
+
+/* 2. 사이드바 상단 헤더 버튼 (최상단/최하단 이동, 닫기) */
+.menu-header-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.menu-nav-btn {
+  padding: 7px 13px !important;
+  font-size: 13px !important;
+  min-height: 34px !important;
+  min-width: 34px !important;
+  border-radius: 8px !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+.close-menu-btn {
+  padding: 6px 14px !important;
+  font-size: 18px !important;
+  min-height: 34px !important;
+  min-width: 36px !important;
+  border-radius: 8px !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+/* 3. 아코디언 섹션 타이틀 헤더 */
+.accordion-header {
+  padding: 13px 18px !important;
+  min-height: 48px !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  transition: all 0.22s ease !important;
+}
+
+.accordion-header .header-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
+
+.accordion-header .chevron {
+  font-size: 15px !important;
+}
+
+/* 4. 사이드바 내부 핵심 액션 버튼 확대 */
+
+/* 시각화 수동 적용 버튼 */
+.apply-btn {
+  width: 100% !important;
+  padding: 12px 20px !important;
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  min-height: 46px !important;
+  border-radius: 12px !important;
+  margin-top: 10px !important;
+  cursor: pointer !important;
+  letter-spacing: -0.2px !important;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35) !important;
+  transition: all 0.24s var(--ui-spring) !important;
+}
+
+.apply-btn:hover {
+  transform: translateY(-2px) scale(1.015) !important;
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5) !important;
+}
+
+/* 추천 시각화 즉시 적용 버튼 */
+.btn-rec-action {
+  width: 100% !important;
+  padding: 11px 18px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  min-height: 42px !important;
+  border-radius: 10px !important;
+  margin-top: 8px !important;
+  cursor: pointer !important;
+  transition: all 0.22s ease !important;
+}
+
+.btn-rec-action:hover {
+  transform: translateY(-1.5px) !important;
+}
+
+/* AI 맞춤 보고서 작성 바로가기 버튼 */
+.ai-report-shortcut-btn {
+  width: 100% !important;
+  padding: 13px 18px !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  min-height: 46px !important;
+  border-radius: 12px !important;
+  cursor: pointer !important;
+  transition: all 0.24s var(--ui-spring) !important;
+}
+
+.ai-report-shortcut-btn:hover {
+  transform: translateY(-2px) scale(1.015) !important;
+}
+
+/* 퀵 필터 버튼 그룹 및 개별 버튼 */
+.quick-filter-group {
+  gap: 6px !important;
+}
+
+.small-btn {
+  padding: 8px 14px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  min-height: 36px !important;
+  border-radius: 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+.small-btn:hover {
+  transform: translateY(-1px) !important;
+}
+
+/* 조명 & 환경설정 기본값 복원 버튼 */
+.reset-lighting-btn {
+  padding: 11px 16px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  min-height: 42px !important;
+  border-radius: 10px !important;
+  margin-top: 12px !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+.reset-lighting-btn:hover {
+  transform: translateY(-1.5px) !important;
+}
+
+/* 수치 범위 필터 적용 버튼 */
+#btn-apply-range {
+  padding: 8px 16px !important;
+  font-size: 12.5px !important;
+  min-height: 36px !important;
+  font-weight: 700 !important;
+}
+
+/* 5. 사이드바 셀렉트 및 텍스트 인풋 높이 편의 개선 */
+.menu-drawer select,
+.menu-drawer input[type="text"],
+.menu-drawer input[type="number"] {
+  min-height: 38px !important;
+  padding: 6px 12px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+
+
+
+
+

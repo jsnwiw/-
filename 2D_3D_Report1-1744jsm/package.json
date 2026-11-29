@@ -1,0 +1,12 @@
+{
+  "name": "2d-3d-report",
+  "version": "1.0.0",
+  "description": "AI Report Studio with automated patch note management",
+  "main": "index.html",
+  "scripts": {
+    "add-patch": "node scripts/add_patch_note.js",
+    "sync-projects": "node scripts/sync_github_projects.js"
+  },
+  "author": "",
+  "license": "MIT"
+}

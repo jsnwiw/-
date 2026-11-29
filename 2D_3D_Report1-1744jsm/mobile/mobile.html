@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+    <!-- 문서 문자 인코딩 설정 (표준 UTF-8) -->
+    <meta charset="UTF-8">
+    <!-- 모바일 및 다양한 디바이스 뷰포트 반응형 설정 (화면 배율 및 터치 고정) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>3D 데이터 시각화 — 스마트폰 모바일 플랫폼</title>
+
+    <!-- =======================================================
+         PWA(Progressive Web App) 모바일 홈화면 설치 및 테마 설정
+         ======================================================= -->
+    <link rel="manifest" href="../manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="3D시각화">
+    <link rel="apple-touch-icon" href="../icon-192.png">
+    <link rel="icon" type="image/png" href="../icon-192.png">
+
+    <!-- 외부 스타일시트 및 서드파티 라이브러리 CDN -->
+    <link rel="stylesheet" href="../style.css">
+    <link rel="stylesheet" href="../css/mobile.css">
+    <!-- 2D 보조 차트 렌더링 라이브러리 (Chart.js v4) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- 엑셀(.xlsx, .xls) 바이너리 파싱 지원 SheetJS 라이브러리 -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header id="system-info" class="system-info no-print" style="display: none !important;">
+  <div id="system-platform">🖥 플랫폼: 감지 중...</div>
+  <div id="system-manufacturer">🏭 GPU 제조사: 감지 중...</div>
+  <div id="system-cpu">⚙️ CPU 코어: 감지 중...</div>
+  <div id="system-gpu">🎮 GPU 모델: 감지 중...</div>
+  <div id="gpu-engine-info">⚡ 엔진: 감지 중...</div>
+</header>
+    
+    <!-- =======================================================
+         1. 3D 뷰포트 메인 컨테이너 (Three.js WebGL/WebGPU 캔버스 렌더링)
+         ======================================================= -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D → 2D 동기화 플로팅 툴팁 (3D 메쉬 마우스 호버 시 화면 좌표 추적 표시) -->
+    <div id="hover-tooltip" class="tooltip-3d" style="display:none;">
+        <div id="tooltip-name"></div>
+        <div id="tooltip-value"></div>
+    </div>
+
+    <!-- 3D → 2D 동기화 라벨 레이어 (3D 월드 좌표에 고정되는 텍스트 태그 컨테이너) -->
+    <div id="label-layer"></div>
+
+    <!-- =======================================================
+         2. 상단 글로벌 컨트롤 바 (카메라 시점 제어, 도구 및 상태 버튼)
+         ======================================================= -->
+    <header id="top-bar">
+        <!-- 상단 바 좌측: 서비스 타이틀 및 GPU 엔진 상태 뱃지 -->
+        <div class="top-bar-left">
+            <h1>📊 3D 시각화 <span style="font-size:10px; color:#38bdf8; background:rgba(56,189,248,0.2); padding:1px 5px; border-radius:4px; font-weight:normal;">모바일</span></h1>
+            <span id="status-indicator" class="status offline">● 대기 중</span>
+            <!-- 차세대 저수준 가속 파이프라인(WebGPU/Vulkan) 확인 모달 트리거 -->
+            <button id="gpu-engine-badge" class="gpu-badge" title="GPU 가속 엔진 상태 및 실시간 FPS (클릭하여 사양 및 성능 확인)">
+                <span class="gpu-dot"></span>
+                <span id="gpu-engine-text">⚡ Vulkan / WebGPU</span>
+                <span id="gpu-badge-fps" class="gpu-badge-fps">-- FPS</span>
+            </button>
+        </div>
+
+        <!-- 상단 바 우측: 카메라 뷰포트 프리셋 및 편의 기능 버튼 그룹 -->
+        <div class="top-bar-right">
+            <!-- 3D 시각화 형태 즉시 전환 셀렉터 -->
+            <div class="topbar-style-wrap" title="3D 시각화 형태 즉시 전환 (막대, 원기둥, 파이, 도넛, 피라미드, 라인 등)">
+                <span class="toolbar-icon topbar-style-icon" aria-hidden="true">🧊</span>
+                <span class="topbar-style-label">3D:</span>
+                <select id="quick-bar-style" class="topbar-style-select">
+                    <option value="auto">3D 자동 추천</option>
+                    <option value="box">📊 3D 입체 직육면체 막대</option>
+                    <option value="cylinder">● 3D 원기둥 타워 막대</option>
+                    <option value="donut">🍩 3D 도넛 링 차트</option>
+                    <option value="pie">🥧 3D 파이 슬라이스</option>
+                    <option value="pyramid">🔺 3D 피라미드 타워</option>
+                    <option value="line">📈 3D 입체 튜브 라인</option>
+                    <option value="area">🏔️ 3D 산악형 면적 차트</option>
+                    <option value="scatter">🌐 3D 입체 산점도</option>
+                    <option value="surface">🌊 3D 곡면 서피스</option>
+                </select>
+            </div>
+            <button id="btn-auto-rotate" title="3D 자동 회전 뷰"><span class="toolbar-icon" aria-hidden="true">🔄</span> 회전</button>
+            <button id="btn-reset-camera" title="태블릿/모니터 화면 크기에 맞춰 3D 시점 자동 최적화"><span class="toolbar-icon" aria-hidden="true">🎥</span> 맞춤</button>
+            <button id="btn-iso-view" title="대각 입체 뷰"><span class="toolbar-icon" aria-hidden="true">📐</span> 아이소</button>
+            <button id="btn-top-view" title="위에서 보기"><span class="toolbar-icon" aria-hidden="true">⬆</span> 탑뷰</button>
+            <button id="btn-front-view" title="정면 보기"><span class="toolbar-icon" aria-hidden="true">◻</span> 정면</button>
+            <button id="btn-toggle-grid" title="그리드 토글"><span class="toolbar-icon" aria-hidden="true">▦</span> 그리드</button>
+            <button id="btn-toggle-labels" title="라벨 토글"><span class="toolbar-icon" aria-hidden="true">🏷</span> 라벨</button>
+            <button id="btn-toggle-timeline" title="시계열/다차원 타임슬라이더 플레이어"><span class="toolbar-icon" aria-hidden="true">⏳</span> 타임라인</button>
+            <button id="btn-screenshot" title="현재 3D 화면 고화질 PNG 이미지로 저장"><span class="toolbar-icon" aria-hidden="true">📸</span> 캡처</button>
+            <button id="btn-usage-guide" title="사용 방법 안내"><span class="toolbar-icon" aria-hidden="true">❔</span> 사용법</button>
+            <button id="btn-print-report" class="topbar-ai-report-btn" title="AI가 데이터를 정밀 분석하여 보고서를 자동으로 작성합니다">AI 자동 보고서</button>
+            <button id="btn-fullscreen" title="전체화면"><span class="toolbar-icon" aria-hidden="true">⛶</span></button>
+            <button type="button" id="btn-switch-to-desktop" class="platform-switch-btn" title="PC 컴퓨터 전체화면 대시보드로 이동"><span class="toolbar-icon">💻</span> PC버전</button>
+            <button id="btn-toggle-menu" class="menu-toggle-btn" title="대시보드 메뉴 열기/닫기"><span class="toolbar-icon" aria-hidden="true">☰</span> 메뉴</button>
+            <button id="theme-toggle" class="theme-toggle-btn" title="다크·라이트 모드 전환"><span class="toolbar-icon" aria-hidden="true">🌙</span> 다크 모드</button>
+            <button id="btn-patch-notes" class="patch-notes-btn" title="패치 노트 보기"><span class="toolbar-icon" aria-hidden="true">📝</span> 패치 노트</button>
+        </div>
+    </header>
+    <div id="patch-notes-modal" class="modal" style="display:none;">
+      <div class="modal-content">
+        <span id="patch-notes-close" class="close">&times;</span>
+        <h2>패치 노트</h2>
+        <div id="patch-notes-body"></div>
+      </div>
+    </div>
+    
+
+    <nav id="mobile-action-bar" aria-label="휴대폰 빠른 메뉴">
+        <label class="mobile-action" for="csv-upload">
+            <span class="mobile-action-icon" aria-hidden="true">📁</span>
+            <span>파일</span>
+        </label>
+        <button type="button" id="mobile-chart-action" class="mobile-action" title="2D 차트 및 데이터 표 보기">
+            <span class="mobile-action-icon" aria-hidden="true">📊</span>
+            <span>차트/표</span>
+        </button>
+        <button type="button" class="mobile-action" data-mobile-target="btn-reset-camera" title="카메라 시점 최적화">
+            <span class="mobile-action-icon" aria-hidden="true">🎥</span>
+            <span>맞춤</span>
+        </button>
+        <button type="button" id="mobile-timeline-action" class="mobile-action" data-mobile-target="btn-toggle-timeline" hidden title="타임라인 재생기">
+            <span class="mobile-action-icon" aria-hidden="true">⏳</span>
+            <span>타임라인</span>
+        </button>
+        <button type="button" class="mobile-action" data-mobile-target="btn-print-report" title="AI 보고서 스튜디오">
+            <span class="mobile-action-icon" aria-hidden="true">📄</span>
+            <span>보고서</span>
+        </button>
+        <button type="button" class="mobile-action" data-mobile-target="btn-toggle-menu" title="대시보드 메뉴">
+            <span class="mobile-action-icon" aria-hidden="true">☰</span>
+            <span>메뉴</span>
+        </button>
+    </nav>
+
+    <!-- =======================================================
+         3. 독립 데이터 소스 파일 업로드 패널 (메뉴창과 분리된 상단 카드)
+         ======================================================= -->
+    <div id="upload-panel" class="upload-card">
+        <div class="upload-card-top">
+            <span class="upload-badge">📂 데이터 소스 (Data Source)</span>
+            <div class="upload-card-top-right">
+                <span id="file-name" class="file-name-text">파일을 선택해주세요 (Please select a file)</span>
+                <button type="button" id="btn-toggle-upload-card" class="upload-card-toggle-btn" title="데이터 소스 패널 접기/펼치기 (3D 뷰포트 확보)">▾</button>
+            </div>
+        </div>
+        <div id="upload-card-body" class="upload-card-body">
+            <div class="upload-btn-group">
+                <!-- CSV 및 엑셀 파일 선택 버튼 -->
+                <label for="csv-upload" class="upload-btn" title="CSV 또는 엑셀(.xlsx, .xls) 파일 선택">
+                    📁 파일 선택 (CSV / 엑셀 업로드)
+                    <input type="file" id="csv-upload" accept=".csv, .xlsx, .xls">
+                </label>
+            </div>
+            <!-- 원클릭 AI 자동 보고서 작성 바로가기 버튼 -->
+            <div class="upload-ai-quick-row">
+                <button type="button" id="btn-auto-report-quick" class="upload-ai-quick-btn" title="원클릭으로 AI가 보고서를 즉시 자동 작성합니다">
+                    ✨ AI 자동 보고서 바로 쓰기 (1-Click Auto Write)
+                </button>
+            </div>
+            <!-- 한국어 엑셀(EUC-KR/CP949) 및 표준(UTF-8) 인코딩 선택 셀렉트박스 -->
+            <div class="upload-encoding-row">
+                <label for="csv-encoding-select">인코딩 (Encoding):</label>
+                <select id="csv-encoding-select">
+                    <option value="auto">자동 감지 (Auto UTF-8 / EUC-KR)</option>
+                    <option value="euc-kr">🇰🇷 한국 엑셀 (EUC-KR / CP949)</option>
+                    <option value="utf-8">🌐 표준 (UTF-8)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================
+         4. 우측 슬라이딩 대시보드 메뉴 패널 (아코디언 UI 구조)
+         ======================================================= -->
+    <aside id="menu-panel" class="menu-drawer" tabindex="0" title="선택/호버 시 마우스 휠 및 터치로 스크롤 가능">
+        <!-- 메뉴 패널 헤더: 최상단/최하단 이동 및 닫기 버튼 -->
+        <div class="menu-header">
+            <div class="menu-header-left">
+                <h3>⚙️ 대시보드 메뉴</h3>
+            </div>
+            <div class="menu-header-actions">
+                <button type="button" id="btn-scroll-top" class="menu-nav-btn" title="메뉴 최상단으로 스크롤">⬆</button>
+                <button type="button" id="btn-scroll-bottom" class="menu-nav-btn" title="메뉴 최하단으로 스크롤">⬇</button>
+                <button type="button" id="btn-close-menu" class="close-menu-btn" title="메뉴 닫기">✕</button>
+            </div>
+        </div>
+
+        <div class="menu-content">
+            <!-- [섹션 1] 선택된 개체 상세 카드 (3D 오브젝트 클릭 시 동적 표시) -->
+            <div class="accordion-item" id="detail-card-section" style="display:none;">
+                <div class="accordion-header" data-target="detail-card-body">
+                    <span class="header-title">📌 선택된 항목 상세</span>
+                    <span class="chevron">▾</span>
+                </div>
+                <div class="accordion-body" id="detail-card-body">
+                    <div id="detail-card">
+                        <div id="detail-name"></div>
+                        <div id="detail-stats"></div>
+                        <!-- 선택 항목과 전체 평균을 비교하는 미니 차트 -->
+                        <div id="detail-mini-chart-container">
+                            <canvas id="detail-mini-chart" height="120"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [섹션 2] AI 인사이트 & 통계 분석 (이상치 탐지, 파레토 집중도, 자연어 요약) -->
+            <div class="accordion-item" id="analysis-section" style="display:none;">
+                <div class="accordion-header" data-target="analysis-body">
+                    <span class="header-title">✨ AI 인사이트 & 통계 분석</span>
+                    <span class="chevron">▾</span>
+                </div>
+                <div class="accordion-body" id="analysis-body">
+                    <!-- AI 맞춤 분석 보고서 원클릭 실행 배너 버튼 -->
+                    <div class="ai-report-shortcut-wrap">
+                        <button type="button" id="btn-open-report-from-analysis" class="ai-report-shortcut-btn" title="AI가 데이터 전체를 분석하여 A4 보고서를 자동 작성합니다">
+                            📑 ✨ AI 맞춤 분석 보고서 자동 작성 & 출력
+                        </button>
+                    </div>
+                    <!-- 데이터 특성 기반 AI 추천 보고서 유형 배지 -->
+                    <div id="ai-recommended-report-badge" class="report-recommend-banner" style="display:none; margin: 6px 0 10px 0; padding: 7px 10px; background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(129, 140, 248, 0.45); border-radius: 8px; font-size: 11px; color: #c7d2fe; cursor: pointer; transition: all 0.2s;" title="클릭 시 AI 추천 보고서 유형으로 즉시 작성합니다">
+                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 2px;">
+                            <span style="font-weight:700; color:#818cf8;">💡 AI 최적 추천 보고서</span>
+                            <span style="font-size:10px; background:rgba(99,102,241,0.3); padding:1px 5px; border-radius:4px; color:#e0e7ff;">자동 감지</span>
+                        </div>
+                        <div id="recommended-report-type-name" style="font-weight:700; color:#ffffff; font-size:12px;">📊 종합 경영·비즈니스 전략 보고서</div>
+                        <div id="recommended-report-type-reason" style="font-size:10px; color:#94a3b8; margin-top:2px;"></div>
+                    </div>
+                    <!-- AI 이상치/통계 요약 메시지 박스 -->
+                    <div id="ai-insight-box"></div>
+                    <!-- 컬럼별 수치 통계 분석 결과 표출 컨테이너 -->
+                    <div id="analysis-result"></div>
+                </div>
+            </div>
+
+            <!-- [섹션 3] 시각화 축 설정 & 3D/2D 차트 형태 선택 -->
+            <div class="accordion-item active" id="viz-section" style="display:none;">
+                <div class="accordion-header active" data-target="viz-body">
+                    <span class="header-title">🎨 시각화 설정 & 추천</span>
+                    <span class="chevron">▴</span>
+                </div>
+                <div class="accordion-body open" id="viz-body">
+                    <!-- 스마트 AI 추천 시각화 자동 적용 안내 및 수동 적용 버튼 -->
+                    <div class="auto-recommend-box">
+                        <div class="recommend-toggle-row">
+                            <label for="auto-recommend-toggle" class="recommend-toggle-label">
+                                <input type="checkbox" id="auto-recommend-toggle" checked>
+                                <span>추천 자동 적용</span>
+                            </label>
+                            <span id="auto-recommend-status-badge" class="badge-auto-on">ON (자동)</span>
+                        </div>
+                        <div id="applied-recommend-notice" class="applied-notice-text">
+                            선택한 데이터에 맞춰 3D 형태, 3D 추천 색상 테마, 2D 차트가 최적으로 자동 적용됩니다.
+                        </div>
+                        <button type="button" id="btn-force-recommend" class="btn-rec-action">
+                            ✨ 추천 시각화 즉시 적용
+                        </button>
+                    </div>
+
+                    <!-- X축 (라벨/카테고리/기준축) 선택 -->
+                    <div class="control-group">
+                        <label for="x-axis-select"><strong>X축 (라벨/기준):</strong></label>
+                        <select id="x-axis-select"></select>
+                    </div>
+                    <!-- Y축 (수치 데이터/지표축) 선택 -->
+                    <div class="control-group">
+                        <label for="y-axis-select"><strong>Y축 (수치/지표):</strong></label>
+                        <select id="y-axis-select"></select>
+                    </div>
+                    <!-- 10종 3D 시각화 지오메트리 스타일 선택 -->
+                    <div class="control-group">
+                        <label for="bar-style"><strong>🧊 3D 시각화 스타일:</strong></label>
+                        <select id="bar-style">
+                            <option value="auto">최적 3D 자동 분석 추천</option>
+                            <option value="cylinder">● 3D 원기둥 타워 막대 (매출/수량)</option>
+                            <option value="pyramid">🔺 3D 피라미드 타워 (비용/손실)</option>
+                            <option value="donut">🍩 3D 도넛 링 차트 (이익/마진)</option>
+                            <option value="pie">🥧 3D 파이 슬라이스 (원형 비중)</option>
+                            <option value="box">📊 3D 입체 직육면체 막대 (표준)</option>
+                            <option value="line">📈 3D 입체 튜브 라인 (추세선)</option>
+                            <option value="area">🏔️ 3D 산악형 면적 차트 (볼륨)</option>
+                            <option value="scatter">🌐 3D 입체 산점도 (공간 좌표)</option>
+                            <option value="surface">🌊 3D 곡면 서피스 (지형 맵)</option>
+                        </select>
+                    </div>
+                    <!-- 8종 2D 보조 차트 스타일 선택 -->
+                    <div class="control-group">
+                        <label for="chart-type-select"><strong>📊 2D 보조 차트:</strong></label>
+                        <select id="chart-type-select">
+                            <option value="auto"> 최적 2D 자동 추천</option>
+                            <option value="bar">📊 세로 막대 (규모 비교)</option>
+                            <option value="horizontalBar">📊 가로 막대 (다항목)</option>
+                            <option value="doughnut">🍩 도넛 차트 (구성비)</option>
+                            <option value="pie">🥧 파이 차트 (점유율)</option>
+                            <option value="polarArea">🎯 폴라 에어리어 (성과)</option>
+                            <option value="line">📈 꺾은선 (시계열 추세)</option>
+                            <option value="scatter">⚬ 산점도 (수치 상관)</option>
+                            <option value="radar">🕸 레이더 차트 (다면 평가)</option>
+                        </select>
+                    </div>
+                    <button id="apply-btn" class="apply-btn">✨ 시각화 수동 적용</button>
+                </div>
+            </div>
+
+            <!-- [섹션 4] 데이터 필터링 & 검색 & 정렬 -->
+            <div class="accordion-item" id="filter-section" style="display:none;">
+                <div class="accordion-header" data-target="filter-body">
+                    <span class="header-title">🔍 데이터 필터링 & 정렬</span>
+                    <span class="chevron">▾</span>
+                </div>
+                <div class="accordion-body" id="filter-body">
+                    <!-- 현재 필터 상태 및 표시 데이터 개수 요약 배지 -->
+                    <div id="filter-summary-badge" class="filter-count-badge">📊 표시: 전체 데이터</div>
+
+                    <!-- 1. 항목명 실시간 키워드 검색 -->
+                    <div class="control-group">
+                        <label for="filter-keyword">🔎 항목명 / 라벨 실시간 검색:</label>
+                        <input type="text" id="filter-keyword" placeholder="검색할 항목명 입력..." style="background: rgba(15, 23, 42, 0.75);">
+                    </div>
+
+                    <!-- 2. 대용량 데이터 표시 개수 제한 (Top N 렌더링 최적화) -->
+                    <div class="control-group">
+                        <label for="limit-select"><strong>📊 표시 데이터 개수 제한 (대용량 최적화):</strong></label>
+                        <select id="limit-select" style="border: 1.5px solid #10b981; font-weight: 600;">
+                            <option value="30">🔥 상위 30개 (추천, 최적 시인성)</option>
+                            <option value="10">🥇 상위 10개 (핵심 집중)</option>
+                            <option value="20">🎯 상위 20개</option>
+                            <option value="50">📊 상위 50개</option>
+                            <option value="100">📈 상위 100개</option>
+                            <option value="all">🌐 전체 데이터 모두 표시</option>
+                        </select>
+                    </div>
+
+                    <!-- 3. 원클릭 퀵 필터 버튼 그룹 -->
+                    <div class="control-group">
+                        <label>⚡ 빠른 퀵 필터:</label>
+                        <div class="quick-filter-group" style="display:flex; flex-wrap:wrap; gap:4px;">
+                            <button type="button" id="btn-filter-top10" class="small-btn">🥇 상위 10개</button>
+                            <button type="button" id="btn-filter-above-avg" class="small-btn">📈 평균 이상</button>
+                            <button type="button" id="btn-filter-top20pct" class="small-btn">💎 상위 20%</button>
+                            <button type="button" id="btn-filter-all" class="small-btn" style="color:#f87171;">🔄 초기화</button>
+                        </div>
+                    </div>
+
+                    <!-- 4. 카테고리 개별 선택 필터 -->
+                    <div class="control-group">
+                        <label for="data-filter">카테고리 개별 필터:</label>
+                        <select id="data-filter">
+                            <option value="all">전체 보기</option>
+                        </select>
+                    </div>
+
+                    <!-- 5. 수치 범위 (Min ~ Max) 슬라이더/인풋 필터 -->
+                    <div class="control-group">
+                        <label for="range-min">수치 범위 필터:</label>
+                        <div class="range-row">
+                            <input type="number" id="range-min" placeholder="최소">
+                            <span>~</span>
+                            <input type="number" id="range-max" placeholder="최대">
+                            <button id="btn-apply-range" class="small-btn">적용</button>
+                        </div>
+                    </div>
+
+                    <!-- 6. 데이터 정렬 기준 (원본, 내림차순, 오름차순) -->
+                    <div class="control-group">
+                        <label for="sort-select">정렬 기준:</label>
+                        <select id="sort-select">
+                            <option value="none">원본 순서</option>
+                            <option value="desc">내림차순 (큰 값부터)</option>
+                            <option value="asc">오름차순 (작은 값부터)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [섹션 5] 정밀 3D 조명 및 환경 튜닝 설정 -->
+            <div class="accordion-item" id="settings-section">
+                <div class="accordion-header" data-target="settings-body">
+                    <span class="header-title">⚙️ 3D 환경 & 조명 설정</span>
+                    <span class="chevron">▾</span>
+                </div>
+                <div class="accordion-body" id="settings-body">
+                    <!-- 1. 환경광 (Ambient Light) 강도 조절 -->
+                    <div class="control-group">
+                        <div class="slider-label-row">
+                            <label for="ambient-intensity">💡 환경광 강도 (Ambient):</label>
+                            <span id="val-ambient" class="slider-val-badge">0.8</span>
+                        </div>
+                        <input type="range" id="ambient-intensity" min="0" max="2" step="0.1" value="0.8">
+                    </div>
+
+                    <!-- 2. 직사광/태양광 (Directional Light) 강도 조절 -->
+                    <div class="control-group">
+                        <div class="slider-label-row">
+                            <label for="dir-intensity">☀️ 직사광 강도 (Sunlight):</label>
+                            <span id="val-dir" class="slider-val-badge">0.9</span>
+                        </div>
+                        <input type="range" id="dir-intensity" min="0" max="3" step="0.1" value="0.9">
+                    </div>
+
+                    <!-- 3. 포인트 라이트 (Point Light) 강도 조절 -->
+                    <div class="control-group">
+                        <div class="slider-label-row">
+                            <label for="point-intensity">🔦 포인트 라이트 강도:</label>
+                            <span id="val-point" class="slider-val-badge">0.8</span>
+                        </div>
+                        <input type="range" id="point-intensity" min="0" max="3" step="0.1" value="0.8">
+                    </div>
+
+                    <!-- 4. 포인트 라이트 색상 틴트 변경 -->
+                    <div class="control-group">
+                        <label for="point-color">🔦 포인트 라이트 색상:</label>
+                        <div class="range-row">
+                            <input type="color" id="point-color" value="#818cf8">
+                            <span style="font-size: 11px; color: #94a3b8;">조명 틴트 색상</span>
+                        </div>
+                    </div>
+
+                    <!-- 5. 카메라 센서 전체 화면 노출(Exposure) 조절 -->
+                    <div class="control-group">
+                        <div class="slider-label-row">
+                            <label for="exposure-intensity">📸 화면 노출 밝기 (Exposure):</label>
+                            <span id="val-exposure" class="slider-val-badge">1.1</span>
+                        </div>
+                        <input type="range" id="exposure-intensity" min="0.2" max="2.5" step="0.1" value="1.1">
+                    </div>
+
+                    <!-- 6. 카메라 시야각 FOV (Field of View) 광각/망원 원근 조절 -->
+                    <div class="control-group">
+                        <div class="slider-label-row">
+                            <label for="camera-fov">🎥 카메라 시야각 (FOV):</label>
+                            <span id="val-fov" class="slider-val-badge">55°</span>
+                        </div>
+                        <input type="range" id="camera-fov" min="30" max="100" step="1" value="55">
+                    </div>
+
+                    <!-- 7. 공간 안개(Fog) 밀도 제어 -->
+                    <div class="control-group">
+                        <div class="slider-label-row">
+                            <label for="fog-density">🌫️ 공간 안개 밀도 (Fog):</label>
+                            <span id="val-fog" class="slider-val-badge">0.015</span>
+                        </div>
+                        <input type="range" id="fog-density" min="0" max="0.06" step="0.005" value="0.015">
+                    </div>
+
+                    <!-- 8. 실시간 부드러운 그림자 On/Off 토글 -->
+                    <div class="control-group">
+                        <label for="shadow-toggle" style="display: flex; align-items: center; justify-content: space-between; cursor: pointer;">
+                            <span>🌓 실시간 입체 그림자 (Shadows):</span>
+                            <input type="checkbox" id="shadow-toggle" checked style="width:16px; height:16px; accent-color:#6366f1; cursor:pointer;">
+                        </label>
+                    </div>
+
+                    <!-- 9. 3D 뷰포트 배경색 커스텀 지정 -->
+                    <div class="control-group">
+                        <label for="bg-color">🖼️ 배경색 (Background):</label>
+                        <input type="color" id="bg-color" value="#f1f5f9">
+                    </div>
+
+                    <!-- 10. 3D 메쉬 그라디언트 테마 (AI 자동 분석 추천 + 10종 프리셋 + HEX 직접 입력) -->
+                    <div class="control-group">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                            <label for="color-theme-select"><strong>🎨 3D 색상 테마:</strong></label>
+                            <span id="auto-color-badge" class="badge-auto-on" style="font-size:10px; padding:2px 6px; border-radius:4px; display:inline-flex;">자동 추천 ON</span>
+                        </div>
+                        <select id="color-theme-select">
+                            <option value="auto" selected>✨ 3D 색상 자동 분석 추천 (Auto Recommend)</option>
+                            <option value="ocean">🌊 오션 블루/시안 (매출/성장)</option>
+                            <option value="emerald">🌿 에메랄드 그린 (이익/ESG/안정)</option>
+                            <option value="sunset">🌅 선셋 오렌지/핑크 (마케팅/전환)</option>
+                            <option value="fire">🔥 파이어 & 플레임 (비용/리스크/경고)</option>
+                            <option value="gold">🥇 골드 & 럭셔리 (성과/VIP/랭킹1위)</option>
+                            <option value="neon">⚡ 네온 사이버펑크 (AI/테크/센서)</option>
+                            <option value="aurora">🌌 오로라 판타지 (시계열/추세/R&D)</option>
+                            <option value="pastel">🌸 파스텔 마카롱 (만족도/설문/CS)</option>
+                            <option value="vibrant">🌈 비비드 레인보우 (다항목 카테고리)</option>
+                            <option value="monochrome">🖤 모노크롬 슬레이트 (감사/공공/회계)</option>
+                            <option value="custom">✏️ 직접 색상 코드 지정 (HEX)</option>
+                        </select>
+                        <!-- AI 색상 추천 근거 실시간 안내 배너 -->
+                        <div id="recommended-color-notice" style="margin-top:5px; padding:6px 10px; background:rgba(99,102,241,0.12); border:1px solid rgba(129,140,248,0.35); border-radius:6px; font-size:11px; color:#c7d2fe; line-height:1.4;">
+                            <div style="font-weight:700; color:#818cf8; margin-bottom:2px; display:flex; justify-content:space-between; align-items:center;">
+                                <span>💡 AI 데이터 분석 색상 추천</span>
+                                <span style="font-size:9.5px; background:rgba(99,102,241,0.25); color:#a5b4fc; padding:1px 5px; border-radius:3px;">실시간 연동</span>
+                            </div>
+                            <div id="recommended-color-text" style="color:#ffffff; font-weight:600;">데이터 로드 대기 중...</div>
+                        </div>
+                    </div>
+                    <!-- HEX 코드 직접 지정 시 나타나는 커스텀 컬러 패널 -->
+                    <div class="control-group" id="custom-color-group" style="display:none; background: rgba(99,102,241,0.12); padding: 10px 12px; border-radius: 8px; border: 1.5px solid rgba(99,102,241,0.35); margin-top: 4px;">
+                        <label for="custom-theme-color-picker" style="color: #a5b4fc; font-weight:700; font-size:12px;">🎨 색상 코드 (HEX) 직접 지정:</label>
+                        <div class="range-row" style="margin-top: 6px;">
+                            <input type="color" id="custom-theme-color-picker" value="#6366f1" title="색상 피커로 선택">
+                            <input type="text" id="custom-theme-color-code" value="#6366F1" placeholder="#6366F1" maxlength="7" style="width: 105px; text-transform: uppercase; font-family: monospace; font-weight: 700; letter-spacing: 0.5px; text-align: center; border: 1.5px solid #818cf8;">
+                            <span style="font-size: 11px; color: #94a3b8;">색상 코드</span>
+                        </div>
+                    </div>
+
+                    <!-- 11. 조명 및 환경값 원클릭 기본값 리셋 버튼 -->
+                    <button type="button" id="btn-reset-lighting" class="small-btn" style="width:100%; margin-top: 10px; padding: 7px; color: #a5b4fc; border-color: rgba(99,102,241,0.4);">
+                        🔄 조명 & 환경설정 기본값 복원
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- =======================================================
+         5. 좌측 하단 2D 차트 & 데이터 테이블 뷰어 패널
+         ======================================================= -->
+    <div id="chart-panel" style="display:none;">
+        <div id="chart-header">
+            <h3 id="chart-title">2D 보조 분석 차트 (2D Chart)</h3>
+            <div class="chart-header-actions">
+                <div class="chart-tab-group" id="chart-tab-group">
+                    <button type="button" class="chart-tab-btn active" id="btn-tab-chart" title="2D 차트 보기">📊 차트</button>
+                    <button type="button" class="chart-tab-btn" id="btn-tab-table" title="데이터 표 보기">📄 표</button>
+                </div>
+                <button id="chart-maximize-btn" class="panel-ctrl-btn" title="확대 / Maximize">⛶</button>
+                <button id="chart-close-btn" class="panel-ctrl-btn close" title="닫기 / Close">✕</button>
+            </div>
+        </div>
+        <!-- Chart.js 캔버스 영역 -->
+        <div id="chart-wrapper">
+            <canvas id="chart-2d"></canvas>
+        </div>
+        <!-- 원본 데이터 행렬 및 다축 틀고정(Sticky) 테이블 -->
+        <div id="data-table-container">
+            <h4>📄 데이터 표 (Data Table) <span id="row-count"></span></h4>
+            <div id="data-table-scroll">
+                <table id="data-table"></table>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================
+         6. 화면 하단 중앙 고정: 시계열 다차원 타임슬라이더 플레이어
+         ======================================================= -->
+    <div id="time-player-bar" class="time-player-panel" style="display:none;">
+        <div class="time-player-header">
+            <div class="time-player-info">
+                <span class="time-icon">⏳</span>
+                <span class="time-title">타임라인 재생</span>
+                <span id="time-step-badge" class="time-step-badge">1 / 1</span>
+                <span id="time-col-name" class="time-col-name">-</span>
+            </div>
+            <button type="button" id="btn-close-time-player" class="time-close-btn" title="타임라인 닫기">✕</button>
+        </div>
+        <!-- 재생/정지, 단계 이동 및 속도 선택 컨트롤러 -->
+        <div class="time-player-controls">
+            <button type="button" id="btn-time-prev" class="time-btn" title="이전 컬럼">⏮</button>
+            <button type="button" id="btn-time-play" class="time-btn play-btn" title="재생 / 일시정지">▶ 재생</button>
+            <button type="button" id="btn-time-next" class="time-btn" title="다음 컬럼">⏭</button>
+            <div class="time-slider-track-wrap">
+                <input type="range" id="time-slider-range" min="0" max="0" value="0" step="1">
+            </div>
+            <div class="time-speed-wrap">
+                <select id="time-speed-select" title="재생 속도 조절">
+                    <option value="1600">0.5x (여유)</option>
+                    <option value="900" selected>1.0x (보통)</option>
+                    <option value="450">2.0x (빠름)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================
+         7. 알림 토스트 팝업 (캡처 완료, 파일 로드 상태 메시지)
+         ======================================================= -->
+    <div id="toast-notification" class="toast-popup" style="display:none;"></div>
+
+    <!-- =======================================================
+         8. 브라우저 전체화면 드래그 앤 드롭 안내 오버레이
+         ======================================================= -->
+    <div id="drag-drop-overlay" class="drag-drop-overlay" style="display:none;">
+        <div class="drag-drop-card">
+            <div class="drag-drop-icon">📂</div>
+            <h3>CSV 또는 엑셀(.xlsx, .xls) 파일을 여기에 놓으세요</h3>
+            <p>화면에 파일을 드롭하면 즉시 3D 시각화가 실행됩니다 (Drop to Visualize)</p>
+        </div>
+    </div>
+
+    <!-- 사용 방법 안내 모달 (리뉴얼 v2.5) -->
+    <div id="usage-guide-modal" class="modal-backdrop usage-guide-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="usage-guide-title" aria-describedby="usage-guide-summary">
+        <section class="modal-card usage-guide-card" tabindex="-1">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <span class="modal-icon" aria-hidden="true">📖</span>
+                    <div>
+                        <h3 id="usage-guide-title">3D 데이터 시각화 &amp; AI 보고서 사용 가이드</h3>
+                        <p id="usage-guide-summary" class="usage-guide-subtitle">데이터 업로드부터 3D/2D 탐색, 4단계 AI 심층 보고서 저장까지 한눈에 확인하세요.</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-usage-guide" class="modal-close-btn" aria-label="사용 방법 안내 닫기" title="닫기">&times;</button>
+            </div>
+            <div class="usage-guide-body">
+                <div class="usage-guide-workflow" aria-label="핵심 사용 순서">
+                    <span class="ug-flow-chip">1. 파일 업로드</span>
+                    <span class="ug-flow-arrow" aria-hidden="true">→</span>
+                    <span class="ug-flow-chip">2. 3D·2D 탐색</span>
+                    <span class="ug-flow-arrow" aria-hidden="true">→</span>
+                    <span class="ug-flow-chip">3. AI 깊이 선택</span>
+                    <span class="ug-flow-arrow" aria-hidden="true">→</span>
+                    <span class="ug-flow-chip">4. PDF 저장</span>
+                </div>
+
+                <div class="usage-guide-tabs" role="tablist" aria-label="가이드 카테고리">
+                    <button type="button" class="usage-guide-tab active" role="tab" aria-selected="true" data-guide-tab="quickstart">🚀 빠른 시작</button>
+                    <button type="button" class="usage-guide-tab" role="tab" aria-selected="false" data-guide-tab="aireport">🔬 AI 보고서 스튜디오</button>
+                    <button type="button" class="usage-guide-tab" role="tab" aria-selected="false" data-guide-tab="controls">🎮 3D 조작 &amp; 성능</button>
+                </div>
+
+                <div class="usage-guide-panel active" role="tabpanel" data-guide-panel="quickstart">
+                    <ol class="usage-guide-steps">
+                        <li>
+                            <span class="usage-guide-step-number">1</span>
+                            <div>
+                                <h4>데이터 업로드 &amp; 인코딩</h4>
+                                <p><strong>CSV / Excel(.xlsx, .xls)</strong> 파일을 선택하거나 화면에 드래그하세요. 한글이 깨지면 인코딩에서 <code>CP949 / EUC-KR</code>을 선택합니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">2</span>
+                            <div>
+                                <h4>3D 차트 &amp; 2D 대시보드 탐색</h4>
+                                <p>3D 객체를 탭하면 2D 차트와 상세 값이 연동됩니다. 상단 <strong>3D 스타일</strong> 셀렉터에서 막대·원기둥·파이·튜브 라인 등 10종을 즉시 전환할 수 있습니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">3</span>
+                            <div>
+                                <h4>축·필터·타임라인 제어</h4>
+                                <p>하단/우측 <strong>메뉴(☰)</strong>에서 X/Y축, 정렬, 범위 필터를 조정하세요. 시계열 데이터는 <strong>타임라인(⏳)</strong>으로 단계별 변화를 재생할 수 있습니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">4</span>
+                            <div>
+                                <h4>AI 보고서 작성 &amp; PDF 저장</h4>
+                                <p><strong>보고서(📄)</strong> 또는 <strong>바로 쓰기</strong>를 누르고 분석 깊이를 고른 뒤, <strong>인쇄 / PDF 저장</strong>으로 A4 보고서를 완성하세요.</p>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+
+                <div class="usage-guide-panel" role="tabpanel" data-guide-panel="aireport" hidden>
+                    <ol class="usage-guide-steps">
+                        <li>
+                            <span class="usage-guide-step-number">1</span>
+                            <div>
+                                <h4>1단계 표준 요약 &amp; 2단계 심층 상세</h4>
+                                <p><strong>표준 요약</strong>은 핵심 KPI와 추세를 빠르게 정리하며, <strong>심층 상세</strong>는 사분위수(Q1~Q3), IQR, 피어슨 상관계수(<code>r</code>), HHI 집중도를 추가합니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">2</span>
+                            <div>
+                                <h4>3단계 컨설팅 &amp; 4단계 종합 감사</h4>
+                                <p><strong>컨설팅 심화</strong>는 Top/Bottom 비교표와 이탈 민감도·What-If 시뮬레이션을, <strong>종합 감사</strong>는 P10~P90 백분위와 Z-Score 이상치까지 진단합니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">3</span>
+                            <div>
+                                <h4>직접 편집 &amp; 클립보드 복사</h4>
+                                <p>생성된 A4 보고서는 <strong>직접 편집(✏️)</strong>으로 문구를 수정하거나 <strong>복사(📋)</strong> 버튼으로 문서·메일에 바로 붙여넣을 수 있습니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">4</span>
+                            <div>
+                                <h4>Gemini / OpenAI 프롬프트 연동</h4>
+                                <p>외부 LLM 키가 연결된 경우 확장된 통계 지표를 프롬프트에 자동 반영해 더욱 풍부한 전략 문장을 생성합니다.</p>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+
+                <div class="usage-guide-panel" role="tabpanel" data-guide-panel="controls" hidden>
+                    <ol class="usage-guide-steps">
+                        <li>
+                            <span class="usage-guide-step-number">1</span>
+                            <div>
+                                <h4>터치 &amp; 마우스 시점 조작</h4>
+                                <p><kbd>한 손가락 드래그</kbd> 회전 · <kbd>두 손가락 핀치</kbd> 확대·축소. <strong>맞춤(🎥)</strong> 버튼으로 최적 시점을 복원합니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">2</span>
+                            <div>
+                                <h4>WebGPU 가속 &amp; 저사양 모드</h4>
+                                <p>상단 <strong>⚡ Vulkan / WebGPU</strong> 뱃지에서 실시간 FPS를 확인하세요. 기기가 느리면 <strong>⚡ 저사양 모드</strong>로 경량 3D 또는 2D 차트로 전환됩니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">3</span>
+                            <div>
+                                <h4>고화질 캡처 &amp; 테마 전환</h4>
+                                <p><strong>캡처(📸)</strong>로 현재 3D 화면을 PNG로 저장하고, <strong>다크·라이트 모드(🌙)</strong>로 환경에 맞춰 테마를 전환할 수 있습니다.</p>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="usage-guide-step-number">4</span>
+                            <div>
+                                <h4>패치 노트 &amp; 빠른 메뉴바</h4>
+                                <p><strong>패치 노트(📝)</strong>에서 최신 업데이트 내역을 확인할 수 있으며, 하단 빠른 메뉴바로 파일·차트·보고서에 즉시 접근합니다.</p>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+
+                <div class="usage-guide-tip">
+                    <strong>💡 추천 팁</strong>
+                    <span>처음 사용하신다면 데이터 업로드 후 <strong>✨ AI 자동 보고서 바로 쓰기</strong>를 누르고, <strong>🔬 분석 깊이</strong>를 바꿔가며 차이를 비교해 보세요!</span>
+                </div>
+            </div>
+            <div class="usage-guide-actions">
+                <button type="button" id="btn-usage-guide-file" class="usage-guide-primary">📁 데이터 파일 선택</button>
+                <button type="button" id="btn-usage-guide-report" class="usage-guide-secondary">📑 AI 보고서 열기</button>
+                <button type="button" id="btn-close-usage-guide-bottom" class="usage-guide-secondary">닫기</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- =======================================================
+         9-1. AI 맞춤 분석 보고서 스튜디오 모달 (AI Report Studio)
+         ======================================================= -->
+    <div id="ai-report-modal" class="modal-backdrop ai-report-modal-backdrop" style="display:none;">
+        <div class="modal-card ai-report-modal-card">
+            <!-- 모달 헤더 -->
+            <div class="modal-header ai-report-modal-header">
+                <div class="modal-title">
+                    <span class="modal-icon">📑</span>
+                    <div>
+                        <h3>AI 자동 분석 보고서 스튜디오 (AI Report Studio)</h3>
+                        <p class="modal-subtitle">데이터 인텔리전스 기반 맞춤형 심층 분석 보고서 자동 작성</p>
+                    </div>
+                </div>
+                <div class="ai-report-header-actions">
+                    <button type="button" id="btn-report-edit-mode" class="report-btn-tool" title="보고서 내용 직접 편집 토글">
+                        ✏️ <span id="report-edit-label">직접 편집</span>
+                    </button>
+                    <button type="button" id="btn-report-copy" class="report-btn-tool" title="보고서 내용 클립보드 복사">
+                        📋 복사
+                    </button>
+                    <button type="button" id="btn-report-print" class="report-btn-primary" title="A4 용지 인쇄 및 PDF 저장">
+                        🖨️ 인쇄 / PDF 저장
+                    </button>
+                    <button type="button" id="btn-close-report-modal" class="modal-close-btn" title="닫기">&times;</button>
+                </div>
+            </div>
+
+            <!-- AI 생성 옵션 툴바 -->
+            <div class="ai-report-toolbar">
+                <div class="ai-toolbar-controls">
+                    <!-- 1. 보고서 유형 선택 -->
+                    <div class="ai-control-item">
+                        <div class="ai-control-label-row">
+                            <label for="ai-report-type">📊 보고서 유형</label>
+                            <span id="ai-report-auto-badge" class="ai-badge-pill" title="클릭 시 AI 자동 추천 모드로 재설정">AI 추천 ON</span>
+                        </div>
+                        <select id="ai-report-type" class="ai-toolbar-select">
+                            <option value="auto" selected> AI 최적 유형 자동 감지 (Auto)</option>
+                            <option value="business">📊 종합 경영·비즈니스 전략 보고서</option>
+                            <option value="statistical">📈 데이터 통계 & 트렌드 심층 분석</option>
+                            <option value="risk">🚨 이상치 & 리스크 정밀 진단 보고서</option>
+                            <option value="summary">⚡ C-Level 핵심 3줄 요약 브리핑</option>
+                            <option value="performance">🏆 성과 평가 & 랭킹 벤치마킹 보고서</option>
+                            <option value="distribution">🌊 데이터 분포 & 사분위(IQR) 구조 분석</option>
+                            <option value="forecast">🔮 성장 잠재력 & 미래 예측 시나리오</option>
+                            <option value="efficiency">💡 자원 최적화 & 효율성 극대화 감사</option>
+                            <option value="action_plan">🎯 실무 액션 플랜 & KPI 실행 로드맵</option>
+                        </select>
+                    </div>
+
+                    <!-- 2. 분석 어조 선택 -->
+                    <div class="ai-control-item">
+                        <div class="ai-control-label-row">
+                            <label for="ai-report-tone">👔 분석 어조</label>
+                            <span id="ai-tone-auto-badge" class="ai-badge-pill" title="클릭 시 AI 자동 어조로 재설정">AI 어조 ON</span>
+                        </div>
+                        <select id="ai-report-tone" class="ai-toolbar-select">
+                            <option value="auto" selected> AI 최적 어조 자동 감지 (Auto)</option>
+                            <option value="formal">👔 전문 비즈니스 격식체 (합쇼체)</option>
+                            <option value="academic">🔬 데이터 사이언스 분석가체 (한다체)</option>
+                            <option value="practical">💡 알기 쉬운 실무 보고체 (해요체)</option>
+                            <option value="consulting">🏛️ 전략 컨설팅 자문체 (맥킨지 스타일)</option>
+                            <option value="audit">⚖️ 엄격한 감사·컴플라이언스체 (리스크 점검)</option>
+                            <option value="inspirational">🚀 스타트업 그로스 해킹체 (성장 드라이브)</option>
+                            <option value="briefing">⚡ 초단축 개조식 브리핑체 (1분 C-Level 요약)</option>
+                        </select>
+                    </div>
+
+                    <!-- 3. AI 엔진 선택 -->
+                    <div class="ai-control-item">
+                        <div class="ai-control-label-row">
+                            <label for="ai-report-engine">⚡ AI 엔진</label>
+                            <span class="ai-badge-pill subtle">내장 / LLM</span>
+                        </div>
+                        <select id="ai-report-engine" class="ai-toolbar-select">
+                            <option value="builtin" selected>⚡ 내장 고성능 AI 엔진 (즉시 분석)</option>
+                            <option value="gemini">🌐 Google Gemini API (LLM 생성)</option>
+                            <option value="openai">🌐 OpenAI GPT API (LLM 생성)</option>
+                        </select>
+                    </div>
+
+                    <!-- 3-1. 분석 깊이 선택 -->
+                    <div class="ai-control-item">
+                        <div class="ai-control-label-row">
+                            <label for="ai-report-depth">🔬 분석 깊이</label>
+                            <span class="ai-badge-pill subtle">상세 / 요약</span>
+                        </div>
+                        <select id="ai-report-depth" class="ai-toolbar-select">
+                            <option value="standard">⚡ 1단계: 표준 요약 분석 (핵심 KPI·요약)</option>
+                            <option value="detailed" selected>🔬 2단계: 심층 상세 분석 (다변량·분포·로드맵)</option>
+                            <option value="executive">🏛️ 3단계: 컨설팅·전략 심화 (리스크 민감도·시뮬레이션)</option>
+                            <option value="comprehensive">🧬 4단계: 풀스펙 종합 감사 (백분위·Z-Score·What-If)</option>
+                        </select>
+                    </div>
+
+                    <!-- 4. 액션 버튼 그룹 -->
+                    <div class="ai-toolbar-btn-group">
+                        <button type="button" id="btn-ai-api-settings" class="report-btn-subtle" title="LLM API 키 설정">
+                            ⚙️ API 설정
+                        </button>
+                        <button type="button" id="btn-generate-ai-report" class="report-btn-generate">
+                            ✨ AI 보고서 작성
+                        </button>
+                    </div>
+                </div>
+
+                <!-- AI 최적 추천 실시간 안내 바 (통합 1줄) -->
+                <div id="ai-toolbar-recommend-row" class="ai-toolbar-recommend-row">
+                    <span class="ai-recommend-lead">💡 <strong>AI 실시간 추천:</strong></span>
+                    <span id="ai-report-detected-reason" class="ai-recommend-reason-item"></span>
+                    <span id="ai-tone-detected-reason" class="ai-recommend-reason-item"></span>
+                </div>
+
+                <!-- AI 생성 프로그레스 / 상태 바 -->
+                <div id="ai-generation-progress" class="ai-generation-progress" style="display:none;">
+                    <div class="ai-progress-bar-track">
+                        <div id="ai-progress-bar-fill" class="ai-progress-bar-fill"></div>
+                    </div>
+                    <div id="ai-progress-text" class="ai-progress-text">AI 엔진이 데이터를 정밀 분석하고 있습니다...</div>
+                </div>
+            </div>
+
+            <!-- 보고서 A4 미리보기 컨테이너 (스크롤 가능) -->
+            <div class="ai-report-scroll-viewport">
+                <div id="ai-report-paper" class="ai-report-paper">
+                    <div id="ai-report-content" class="ai-report-content">
+                        <!-- AI 보고서 동적 렌더링 영역 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================
+         9-2. AI API 키 설정 모달 (Google Gemini & OpenAI)
+         ======================================================= -->
+    <div id="ai-api-modal" class="modal-backdrop" style="display:none;">
+        <div class="modal-card ai-api-modal-card">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <span class="modal-icon">🔑</span>
+                    <h3>AI 모델 API 키 설정 (선택 사항)</h3>
+                </div>
+                <button type="button" id="btn-close-api-modal" class="modal-close-btn" title="닫기">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="api-modal-desc">
+                    💡 <strong>내장 스마트 AI 분석 엔진</strong>은 별도 API 키 없이 100% 오프라인으로 즉시 작동합니다.<br>
+                    Google Gemini나 OpenAI 최신 LLM으로 보고서를 작성하고자 하실 경우에만 아래에 API 키를 입력해 주세요. (브라우저 로컬 스토리지에만 안전하게 보관됩니다)
+                </div>
+                <div class="api-input-group">
+                    <label for="input-gemini-key">
+                        <span class="api-label-badge gemini">Gemini</span> Google Gemini API Key
+                    </label>
+                    <input type="password" id="input-gemini-key" placeholder="AIzaSy... (Google AI Studio 발급 키)" autocomplete="off">
+                </div>
+                <div class="api-input-group">
+                    <label for="input-openai-key">
+                        <span class="api-label-badge openai">OpenAI</span> OpenAI API Key
+                    </label>
+                    <input type="password" id="input-openai-key" placeholder="sk-... (OpenAI Platform 발급 키)" autocomplete="off">
+                </div>
+                <div class="api-modal-footer">
+                    <button type="button" id="btn-clear-api-keys" class="api-btn-clear">키 삭제</button>
+                    <button type="button" id="btn-save-api-keys" class="api-btn-save">저장 완료</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================
+         9-3. A4 요약 분석 보고서 출력용 인쇄 전용 템플릿 뷰
+         ======================================================= -->
+    <div id="print-report-container" class="print-report-view" style="display:none;"></div>
+
+    <!-- =======================================================
+         10. 차세대 GPU 엔진(Vulkan / WebGPU) 하드웨어 사양 모달
+         ======================================================= -->
+    <div id="gpu-info-modal" class="modal-backdrop" style="display:none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <span class="modal-icon">⚡</span>
+                    <h3>차세대 GPU 렌더링 엔진 실행 기기 장치 정보</h3>
+                </div>
+                <button id="btn-close-gpu-modal" class="modal-close-btn" title="닫기">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="gpu-info-grid">
+                    <div class="gpu-info-row">
+                        <span class="info-label">🖥 플랫폼</span>
+                        <span class="info-val" id="modal-system-platform">감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">⚙️ CPU 코어</span>
+                        <span class="info-val" id="modal-system-cpu">감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">⚡ 엔진</span>
+                        <span class="info-val highlight" id="modal-gpu-api">감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">🏭 GPU 제조사</span>
+                        <span class="info-val" id="modal-gpu-vendor">감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row full-col">
+                        <span class="info-label">🎮 GPU 모델</span>
+                        <span class="info-val" id="modal-gpu-device" style="word-break: break-all; font-size: 11px; line-height: 1.4;">하드웨어 감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">아키텍처 모드</span>
+                        <span class="info-val" id="modal-gpu-architecture">감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">하드웨어 기능 지원수</span>
+                        <span class="info-val" id="modal-gpu-features">감지 중...</span>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">실시간 실측 렌더링 성능 (FPS)</span>
+                        <div class="fps-meter-cell">
+                            <span class="info-val performance" id="modal-gpu-fps">측정 중...</span>
+                            <span id="modal-gpu-fps-badge" class="fps-status-badge smooth">🟢 측정 중</span>
+                        </div>
+                    </div>
+                    <div class="gpu-info-row">
+                        <span class="info-label">성능 지표 (최저 / 평균 / 최고)</span>
+                        <span class="info-val" id="modal-gpu-fps-stats">최저: -- | 평균: -- | 최고: --</span>
+                    </div>
+                    <div class="gpu-info-row full-col">
+                        <div class="fps-graph-header">
+                            <span class="info-label">실시간 프레임레이트 그래프 (Live FPS Ticker)</span>
+                            <span id="modal-gpu-frame-count" style="font-size:11px; color:#94a3b8;">누적 프레임 계산 중...</span>
+                        </div>
+                        <div class="fps-sparkline-container">
+                            <canvas id="fps-sparkline-canvas" width="420" height="48"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <!-- WebGPU & Vulkan 저수준 아키텍처 설명 박스 -->
+                <div class="gpu-tech-note">
+                    <div class="note-title">💡 Vulkan & WebGPU 차세대 가속 원리</div>
+                    <p>현재 웹사이트는 최신 <strong>WebGPU</strong> 표준을 통해 Windows의 <strong>Vulkan / Direct3D 12</strong> 저수준 GPU 파이프라인과 직접 통신합니다. 기존 WebGL 대비 드라이버 오버헤드를 대폭 줄이고, 수만 개의 3D 데이터 오브젝트도 지연 없이 60fps 이상으로 부드럽게 렌더링합니다.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================
+         11. Three.js 모듈 Import Map 설정 및 메인 로직 로드
+         ======================================================= -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <!-- ES6 모듈 방식으로 메인 자바스크립트 실행 -->
+    <script type="module" src="../js/main-mobile.js"></script>
+    <script src="../js/theme-toggle.js"></script>
+    <script src="../js/patchNotes.js"></script>
+</body>
+</html>
